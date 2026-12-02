@@ -1,0 +1,50 @@
+name: App Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: '7.0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Chiave di firma
+        run: echo "${{ secrets.KS_B64 }}" | base64 -d > "$RUNNER_TEMP/echos.jks"
+
+      - name: Build APK
+        env:
+          KS_PATH: ${{ runner.temp }}/echos.jks
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: gradle -p android assembleRelease --no-daemon
+
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Echos-Music.apk
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Echos-Music.apk --clobber
+          else
+            gh release create "$TAG" Echos-Music.apk --latest \
+              --title "Echos Music $VERSION per Android" \
+              --notes "Scarica **Echos-Music.apk** sul telefono Android e aprilo per installarlo (consenti l'installazione da questa fonte quando te lo chiede)."
+          fi

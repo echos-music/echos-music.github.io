@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.echos_music.twa'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.echos_music.twa'
+        minSdk 21
+        targetSdk 34
+        versionCode 70
+        versionName '7.0'
+    }
+
+    // La chiave di firma NON è nel repository: arriva dai secret di GitHub Actions
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KS_PATH') ?: 'missing.jks')
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'echos'
+            keyPassword System.getenv('KS_PASS')
+            storeType 'pkcs12'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+}

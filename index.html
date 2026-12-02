@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body class="glass">
   <!-- Filtro "liquid glass": deforma leggermente ciò che passa dietro al vetro -->
@@ -29,7 +29,7 @@
   <div class="app">
     <!-- Barra laterale (laptop) -->
     <aside class="rail">
-      <a class="brand" href="#/home"><img src="logo-wide.png?v=13" alt="Echos Music" width="200" height="74"></a>
+      <a class="brand" href="#/home"><img src="logo-wide.png?v=14" alt="Echos Music" width="200" height="74"></a>
       <nav class="rail-nav">
         <a href="#/home" data-route="home"><span class="ind"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></span>Home</a>
         <a href="#/search" data-route="search"><span class="ind"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></span>Cerca</a>
@@ -96,7 +96,7 @@
   <!-- Schermata "In riproduzione" -->
   <section class="np" id="np" aria-hidden="true">
     <div class="np-bg" id="npBg"></div>
-    <div class="np-art" id="npArt"></div>
+    <div class="np-art" id="npArt"><div class="np-lyrics" id="npLyricsBox" hidden></div></div>
     <div class="np-top">
       <button class="ic glass" id="npClose" title="Chiudi"><svg viewBox="0 0 24 24"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg></button>
       <div class="np-from"><small>In riproduzione</small><b id="npFrom">—</b></div>
@@ -128,6 +128,8 @@
         <button class="pill-btn" id="npShuffle" title="Casuale"><svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
         <button class="pill-btn" id="npMute" title="Audio on/off"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></button>
         <button class="pill-btn" id="npRepeat" title="Ripeti"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+        <button class="pill-btn" id="npLyrics" title="Testo"><svg viewBox="0 0 24 24"><path d="M3 5h13v2H3zm0 4h13v2H3zm0 4h8v2H3zm14-4h4v2h-2v6.5a2.5 2.5 0 1 1-2-2.45z"/></svg></button>
+        <button class="pill-btn" id="npSleep" title="Timer di spegnimento"><svg viewBox="0 0 24 24"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg><span class="pill-lab" id="npSleepLab"></span></button>
       </div>
     </div>
     <div class="np-video-slot" id="npVideoSlot" hidden></div>
@@ -135,7 +137,7 @@
 
   <!-- Coda -->
   <aside class="drawer" id="queueDrawer" aria-hidden="true">
-    <div class="drawer-head"><h3>Coda</h3><button class="ic tonal" id="queueClose"><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+    <div class="drawer-head"><h3>Coda</h3><button class="btn ghost sm" id="queueClear">Svuota</button><button class="ic tonal" id="queueClose"><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
     <div id="queueList" class="drawer-body"></div>
   </aside>
 
@@ -148,6 +150,6 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="app.js?v=13" type="module"></script>
+  <script src="app.js?v=14" type="module"></script>
 </body>
 </html>

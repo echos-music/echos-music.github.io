@@ -279,7 +279,7 @@ const Google = {
       client_id: this.clientId,
       scope: 'openid email profile https://www.googleapis.com/auth/youtube.readonly',
       callback: r => {
-        if (r.error) { toast('Accesso Google annullato'); this._pending?.reject(r); return; }
+        if (r.error) { if (!this._silent) toast('Accesso Google annullato'); this._pending?.reject(r); return; }
         store.set('g.token', { access: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 });
         this._pending?.resolve(r.access_token);
       },
@@ -295,7 +295,23 @@ const Google = {
   async token() {
     const t = store.get('g.token'); if (!t) return null;
     if (Date.now() < t.exp) return t.access;
-    return null; // scaduto: serve un click per rinnovare (limite dei token Google lato browser)
+    return null; // scaduto: si rinnova al primo tocco (vedi renew)
+  },
+  // Rinnovo automatico: Google lo permette solo dopo un gesto dell'utente, quindi parte
+  // al primo tocco quando l'accesso è scaduto (o sta per scadere). Nessuna domanda se hai già accettato.
+  _renewAt: 0,
+  async renew() {
+    const t = store.get('g.token');
+    if (!t || !this.clientId || Date.now() - this._renewAt < 45000) return;
+    if (Date.now() < t.exp - 5 * 60000) return;
+    this._renewAt = Date.now();
+    try { await this.init(); } catch { return; }
+    this._silent = true;
+    this._pending = {
+      resolve: () => { this._silent = false; Google.expired = false; $$('.banner [data-act="g-renew"]').forEach(b => b.closest('.banner').remove()); toast('Sessione YouTube rinnovata ✓', 1400); },
+      reject: () => { this._silent = false; },
+    };
+    this._client.requestAccessToken({ prompt: '' });
   },
   async api(path) {
     const tok = await this.token();
@@ -875,6 +891,193 @@ const PreviewEngine = {
   state() { const a = this.audio; return a ? { pos: a.currentTime || 0, dur: isFinite(a.duration) ? a.duration : 30, paused: a.paused } : { pos: 0, dur: 0, paused: true }; },
 };
 
+/* ============================================================ TESTI (LRCLIB, gratuito)
+   Se c'è la versione sincronizzata, le righe si illuminano a tempo e toccandole si salta lì. */
+const Lyrics = {
+  on: false, forId: null, lines: null, idx: -1, cache: new Map(),
+  clean: s => (s || '').replace(/\s*[\(\[](feat|ft|with|prod)[^\)\]]*[\)\]]/gi, '').replace(/\s*-\s*(remaster|live|radio edit|versione|version).*$/i, '').trim(),
+  parse(lrc) {
+    const out = [];
+    for (const row of lrc.split('\n')) {
+      const tags = [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)], text = row.replace(/\[[^\]]*\]/g, '').trim();
+      for (const m of tags) out.push({ t: +m[1] * 60 + +m[2], text });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  },
+  async fetch(t) {
+    if (this.cache.has(t.id)) return this.cache.get(t.id);
+    const title = this.clean(t.title), artist = (t.artist || '').split(/,| & | feat\.| x /i)[0].trim();
+    const get = async url => { const r = await fetch(url); return r.ok ? r.json() : null; };
+    let d = null;
+    try {
+      const qs = `artist_name=${encodeURIComponent(artist)}&track_name=${encodeURIComponent(title)}${t.duration ? '&duration=' + Math.round(t.duration) : ''}`;
+      d = await get('https://lrclib.net/api/get?' + qs);
+      if (!d?.syncedLyrics) {
+        const list = await get(`https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`)
+          || await get(`https://lrclib.net/api/search?q=${encodeURIComponent(artist + ' ' + title)}`) || [];
+        const best = list.find(x => x.syncedLyrics) || list.find(x => x.plainLyrics);
+        if (best && (!d || best.syncedLyrics)) d = best;
+      }
+    } catch { d = null; }
+    const res = d ? { synced: d.syncedLyrics ? this.parse(d.syncedLyrics) : null, plain: d.plainLyrics || null, instrumental: d.instrumental } : null;
+    this.cache.set(t.id, res); return res;
+  },
+  toggle(on = !this.on) {
+    this.on = on;
+    $('#np').classList.toggle('lyrics', on); $('#npLyrics').classList.toggle('on', on);
+    $('#npLyricsBox').hidden = !on;
+    if (on) { this.forId = null; this.load(Player.current); }
+  },
+  async load(t) {
+    const box = $('#npLyricsBox');
+    if (!this.on || !t || this.forId === t.id) return;
+    this.forId = t.id; this.lines = null; this.idx = -1;
+    if (t.source === 'demo') { box.innerHTML = '<div class="ly-msg">I brani demo non hanno testo.</div>'; return; }
+    box.innerHTML = '<div class="ly-msg"><span class="ly-dots"><i></i><i></i><i></i></span>Cerco il testo…</div>';
+    const d = await this.fetch(t);
+    if (Player.current?.id !== t.id || !this.on) return;
+    if (!d) { box.innerHTML = `<div class="ly-msg">Testo non trovato per<br><b>${esc(t.title)}</b></div>`; return; }
+    if (d.instrumental) { box.innerHTML = '<div class="ly-msg">♪ Brano strumentale ♪</div>'; return; }
+    if (d.synced?.length) {
+      this.lines = d.synced;
+      box.innerHTML = `<div class="ly-pad"></div>${d.synced.map((l, k) => `<p class="ly-line" data-lt="${l.t}" data-k="${k}">${esc(l.text) || '♪'}</p>`).join('')}<div class="ly-pad"></div><div class="ly-src">Testo: LRCLIB</div>`;
+    } else box.innerHTML = `<div class="ly-plain">${esc(d.plain).replace(/\n/g, '<br>')}</div><div class="ly-src">Testo non sincronizzato · LRCLIB</div>`;
+    box.scrollTop = 0;
+  },
+  tick(pos) {
+    if (!this.on || !this.lines) return;
+    let k = -1; for (let i = 0; i < this.lines.length; i++) { if (this.lines[i].t <= pos + .25) k = i; else break; }
+    if (k === this.idx) return;
+    this.idx = k;
+    const box = $('#npLyricsBox'), ps = box.querySelectorAll('.ly-line');
+    ps.forEach((p, i) => { p.classList.toggle('now', i === k); p.classList.toggle('past', i < k); });
+    const cur = ps[k]; if (cur && !this.userScroll) box.scrollTo({ top: cur.offsetTop - box.clientHeight * .38, behavior: 'smooth' });
+  },
+};
+
+/* ============================================================ TIMER DI SPEGNIMENTO */
+const Sleep = {
+  until: 0, endOfTrack: false,
+  set(min) {
+    this.until = min > 0 ? Date.now() + min * 60000 : 0; this.endOfTrack = min === -1;
+    this.label();
+    toast(min === 0 ? 'Timer disattivato' : min === -1 ? 'La musica si ferma a fine brano 🌙' : `La musica si ferma tra ${min} minuti 🌙`, 2200);
+  },
+  label() {
+    const on = !!(this.until || this.endOfTrack), lab = $('#npSleepLab');
+    $('#npSleep').classList.toggle('on', on);
+    lab.textContent = this.endOfTrack ? 'fine' : this.until ? Math.max(1, Math.ceil((this.until - Date.now()) / 60000)) + '′' : '';
+  },
+  tick() {
+    if (!this.until) return;
+    if (Date.now() >= this.until) { this.until = 0; this.stop(); } else this.label();
+  },
+  stop() {
+    // abbassa piano piano il volume, poi pausa
+    const v0 = Player.volume; let k = 0;
+    const fade = setInterval(() => {
+      k++; Player.engine?.setVolume(v0 * Math.max(0, 1 - k / 20));
+      if (k >= 20) { clearInterval(fade); Player.engine?.pause(); Player.engine?.setVolume(v0); this.endOfTrack = false; this.label(); Player.sync(); toast('Buonanotte 🌙', 2500); }
+    }, 150);
+  },
+  menu() {
+    const opts = [[0, 'Disattiva'], [5, '5 minuti'], [15, '15 minuti'], [30, '30 minuti'], [45, '45 minuti'], [60, '1 ora'], [90, '1 ora e mezza'], [-1, 'Fine del brano']];
+    sheet(`<div class="sheet-title" style="margin-top:4px">Ferma la musica tra…</div>${opts.map(([m, n]) => `<button class="sheet-item ${(m === -1 && this.endOfTrack) ? 'on' : ''}" data-act="sleep" data-min="${m}">${m === 0 ? ICON.close : `<svg viewBox="0 0 24 24"><path d="M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z"/></svg>`}<span>${n}</span></button>`).join('')}`);
+  },
+};
+
+/* ============================================================ RIPRENDI DA DOVE ERI RIMASTO */
+const Resume = {
+  saved: 0, pending: null,
+  snap: t => { const { id, source, title, artist, album, duration, ytId, uri, spId, kind, localId, dz, artistId, albumId, preview } = t; return { id, source, title, artist, album, duration, ytId, uri, spId, kind, localId, dz, artistId, albumId, preview, image: source === 'local' ? null : t.image }; },
+  note(p, s) {
+    // dopo un "riprendi": appena parte, salta al punto giusto
+    if (this.pending && !s.paused && s.dur) { const at = this.pending; this.pending = null; if (at > 5 && at < s.dur - 5) p.engine?.seek(at); }
+    if (!p.current || Date.now() - this.saved < 5000) return;
+    this.saved = Date.now();
+    const from = Math.max(0, p.index - 20), q = p.queue.slice(from, from + 120);
+    try { store.set('resume', { q: q.map(this.snap), i: p.index - from, pos: Math.floor(s.pos || 0), from: p.from, at: Date.now() }); } catch { }
+  },
+  get() { const r = store.get('resume'); return r && r.q?.length && Date.now() - r.at < 30 * DAY ? r : null; },
+  async play() {
+    const r = this.get(); if (!r) return;
+    let q = r.q;
+    if (q.some(t => t.source === 'local')) { const m = new Map((await LocalDB.all().catch(() => [])).map(x => [x.id, x])); q = q.map(t => t.source === 'local' && m.has(t.localId) ? LocalDB.toTrack(m.get(t.localId)) : t); }
+    this.pending = r.pos;
+    const sh = Player.shuffle; Player.shuffle = false;
+    await Player.playList(q, Math.min(r.i, q.length - 1), r.from);
+    Player.shuffle = sh;
+  },
+};
+const recentTracks = (n = 16) => {
+  const seen = new Set(), out = [];
+  for (let k = Stats.data.ev.length - 1; k >= 0 && out.length < n; k--) {
+    const t = Stats.data.tracks[Stats.data.ev[k].i];
+    if (t && t.source !== 'demo' && !seen.has(t.id)) { seen.add(t.id); out.push(t); }
+  }
+  return out;
+};
+
+/* ============================================================ BACKUP */
+const Backup = {
+  SKIP: /^onda\.(g\.token|g\.me|sp\.token|sp\.me|reco|ytmap|dzArtists)$|^onda\.off\./,
+  async export() {
+    const data = {};
+    for (const k of Object.keys(localStorage)) if (k.startsWith('onda.') && !this.SKIP.test(k)) data[k] = localStorage.getItem(k);
+    const blob = new Blob([JSON.stringify({ app: 'Echos Music', v: 1, at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' });
+    const name = `echos-backup-${new Date().toISOString().slice(0, 10)}.json`, file = new File([blob], name, { type: 'application/json' });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Backup Echos Music' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Backup salvato nei Download ✓', 3000);
+  },
+  pick() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      let j; try { j = JSON.parse(await f.text()); } catch { return toast('Questo file non è un backup di Echos'); }
+      if (j?.app !== 'Echos Music' || !j.data) return toast('Questo file non è un backup di Echos');
+      const when = new Date(j.at).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+      if (!confirm(`Ripristinare il backup del ${when}? Playlist, statistiche e impostazioni attuali verranno sostituite. Non si può annullare.`)) return;
+      for (const k of Object.keys(localStorage)) if (k.startsWith('onda.') && !this.SKIP.test(k)) localStorage.removeItem(k);
+      for (const [k, v] of Object.entries(j.data)) if (k.startsWith('onda.')) localStorage.setItem(k, v);
+      toast('Backup ripristinato ✓'); setTimeout(() => location.reload(), 800);
+    };
+    inp.click();
+  },
+};
+
+/* ============================================================ BENVENUTO (primo avvio) */
+const Onboarding = {
+  steps: [
+    { icon: 'logo', title: 'Benvenuto in Echos', text: 'Tutta la tua musica in un posto solo: YouTube Music, Spotify e i brani salvati sul telefono. Solo audio, niente video.' },
+    { icon: 'yt', title: 'Collega YouTube Music', text: 'Un solo accesso con Google e trovi le tue playlist e i brani a cui hai messo "Mi piace".', act: 'g-in', btn: 'Accedi con Google' },
+    { icon: 'phone', title: 'Ascolta anche offline', text: 'Importa i tuoi MP3 dalla pagina Playlist: restano nell\'app e suonano anche senza internet.' },
+    { icon: 'spark', title: 'Fatto per te', text: 'Più ascolti, più i consigli in Home ti somigliano. E ogni 1° dicembre arriva il tuo Wrapped dell\'anno.' },
+  ],
+  show() {
+    if (store.get('onboarded') || location.hash.startsWith('#/s/')) return;
+    let i = 0;
+    const el = document.createElement('div'); el.className = 'onb'; document.body.appendChild(el);
+    const draw = () => {
+      const s = this.steps[i], last = i === this.steps.length - 1;
+      const ico = s.icon === 'logo' ? '<img src="icon-192.png" alt="">' : s.icon === 'yt' ? G_LOGO : ICON[s.icon];
+      el.innerHTML = `<div class="onb-card"><div class="onb-ico ${s.icon}">${ico}</div><h2>${s.title}</h2><p>${s.text}</p>
+        ${s.act ? `<button class="g-btn" data-onb="act">${G_LOGO}<span>${s.btn}</span></button>` : ''}
+        <div class="onb-dots">${this.steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="onb-row"><button class="btn ghost sm" data-onb="skip">${last ? '' : 'Salta'}</button><button class="btn" data-onb="next">${last ? 'Inizia' : 'Avanti'}</button></div></div>`;
+    };
+    const close = () => { store.set('onboarded', true); el.remove(); };
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-onb]'); if (!b) return;
+      if (b.dataset.onb === 'skip') return close();
+      if (b.dataset.onb === 'act') { close(); return Google.login(); }
+      if (i === this.steps.length - 1) return close();
+      i++; draw();
+    });
+    draw();
+  },
+};
+
 /* ============================================================ MEDIA SESSION KEEPER
    L'audio vero suona dentro l'iframe di YouTube/Spotify, quindi Android mostrerebbe
    la notifica di YouTube (o niente). Un <audio> silenzioso nella pagina principale fa sì
@@ -926,6 +1129,8 @@ const Player = {
       }
       return SpotifyEmbed;
     }
+    if (t.ytId) return YTEngine;
+    return null;
   },
   async playList(tracks, i = 0, from = '') {
     this.queue = tracks.slice(); this.from = from;
@@ -943,6 +1148,7 @@ const Player = {
       this.engine?.pause(); return this.sync();
     }
     const eng = await this.engineFor(t);
+    if (!eng) { toast('Impossibile riprodurre questo brano'); return; }
     if (this.engine && this.engine !== eng) this.engine.stop();
     this.engine = eng;
     updateNowPlaying(t);
@@ -955,7 +1161,11 @@ const Player = {
     this.sync();
   },
   toggle() {
-    if (!this.engine) { const t = DEMO.tracks; return this.playList(t, 0, 'Demo'); }
+    if (!this.engine) {
+      if (Resume.get()) return Resume.play();
+      if (mixTracks.length) return this.playList(mixTracks, Math.floor(Math.random() * mixTracks.length), 'Mix infinito');
+      return toast('Scegli un brano da ascoltare');
+    }
     this.engine.state().paused ? this.engine.play() : this.engine.pause();
     setTimeout(() => this.sync(), 120);
   },
@@ -969,7 +1179,25 @@ const Player = {
     if (this.engine && this.engine.state().pos > 4) return this.engine.seek(0);
     this.playAt(Math.max(0, this.index - 1));
   },
-  onEnded() { this.next(); },
+  onEnded() {
+    if (Sleep.endOfTrack) { Sleep.endOfTrack = false; Sleep.label(); this.engine?.pause(); this.sync(); return toast('Buonanotte 🌙', 2500); }
+    this.next();
+  },
+  // Coda: "riproduci dopo", "aggiungi in coda", sposta, togli
+  playNext(t) {
+    if (!this.queue.length || this.index < 0) return this.playList([t], 0, 'Coda');
+    this.queue.splice(this.index + 1, 0, { ...t }); renderQueue(); toast(`“${t.title}” suonerà dopo ✓`, 1800);
+  },
+  enqueue(t) {
+    if (!this.queue.length || this.index < 0) return this.playList([t], 0, 'Coda');
+    this.queue.push({ ...t }); renderQueue(); toast(`Aggiunto in coda ✓`, 1500);
+  },
+  removeAt(i) { if (i <= this.index) return; this.queue.splice(i, 1); renderQueue(); },
+  move(from, to) {
+    if (from <= this.index || to <= this.index || from === to) return;
+    const [x] = this.queue.splice(from, 1); this.queue.splice(to, 0, x); renderQueue();
+  },
+  clearUpcoming() { this.queue.splice(this.index + 1); renderQueue(); },
   seekFrac(f) { const s = this.engine?.state(); if (s?.dur) this.engine.seek(f * s.dur); },
   setVolume(v) { this.volume = v; store.set('volume', v); this.engine?.setVolume(v); },
   sync() {
@@ -995,6 +1223,8 @@ const Player = {
       const n = r.querySelector('.n'); if (n) n.innerHTML = on ? '<span class="eq"><i></i><i></i><i></i></span>' : n.dataset.n;
     });
     Keeper.sync(s.paused);
+    Lyrics.tick(s.pos);
+    Resume.note(this, s);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = s.paused ? 'paused' : 'playing';
       try { if (dur) navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(s.pos, dur), playbackRate: 1 }); } catch { }
@@ -1009,8 +1239,8 @@ async function updateNowPlaying(t) {
   $('#npBg').style.background = bg; $('#npBg').style.backgroundSize = 'cover';
   $('#plTitle').textContent = $('#npTitle').textContent = t.title;
   $('#plArtist').textContent = $('#npArtist').textContent = t.artist;
-  for (const id of ['#plSrc', '#npSrc']) { $(id).dataset.src = t.source; $(id).textContent = SRC[t.source].name; }
-  $('#npFrom').textContent = Player.from || SRC[t.source].name;
+  for (const id of ['#plSrc', '#npSrc']) { $(id).dataset.src = t.source; $(id).textContent = SRC[t.source]?.name || 'Echos'; }
+  $('#npFrom').textContent = Player.from || SRC[t.source]?.name || 'Echos';
   document.title = `${t.title} · ${t.artist} — Echos Music`;
   if ('mediaSession' in navigator) {
     let art = t.image;
@@ -1021,6 +1251,7 @@ async function updateNowPlaying(t) {
   const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' || t.source === 'reco' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
   $('#npOpen').hidden = !open; if (open) $('#npOpen').href = open;
   renderQueue();
+  Lyrics.load(t);
   const root = document.documentElement.style;
   if (!prefs.dyn) { root.setProperty('--np-tint', '60, 30, 34'); return; }
   const c = await dominantColor(t);
@@ -1041,17 +1272,43 @@ const Stats = {
     const dt = this.last ? Math.min(2, (now - this.last) / 1000) : 0;
     this.last = now; this.cur.secs += dt;
     if (!this.cur.ev && this.cur.secs >= Math.min(30, (t.duration || 60) / 2)) {
-      const { id, source, title, artist, image, duration, ytId, uri, spId, kind, localId } = t;
-      this.data.tracks[id] = { id, source, title, artist, image: source === 'local' ? null : image, duration, ytId, uri, spId, kind, localId };
+      const { id, source, title, artist, image, duration, ytId, uri, spId, kind, localId, dz, artistId } = t;
+      this.data.tracks[id] = { id, source, title, artist, image: source === 'local' ? null : image, duration, ytId, uri, spId, kind, localId, dz, artistId };
       this.cur.ev = { i: id, d: now, s: 0 };
       this.data.ev.push(this.cur.ev);
       if (this.data.ev.length > 4000) this.data.ev.splice(0, this.data.ev.length - 4000);
-    }
+      this.addYear(t, now, this.cur.secs, true);
+    } else if (this.cur.ev && dt) this.addYear(t, now, dt, false);
     if (this.cur.ev) { this.cur.ev.s = Math.round(this.cur.secs); if (now - this.saved > 10000) this.save(); }
   },
+  // Riepilogo per anno (per il Wrapped): non ha il limite dei 4000 ascolti
+  year(y) {
+    this.data.y ||= {};
+    return this.data.y[y] ||= { s: 0, n: 0, tr: {}, ar: {}, mo: Array(12).fill(0), hr: Array(24).fill(0), wd: Array(7).fill(0), dy: {} };
+  },
+  addYear(t, when, secs, isPlay) {
+    if (t.source === 'demo') return;
+    const d = new Date(when), Y = this.year(d.getFullYear());
+    const artist = (t.artist || 'Sconosciuto').split(/,| feat\.| ft\.| & /i)[0].trim();
+    const tr = Y.tr[t.id] ||= [0, 0], ar = Y.ar[artist] ||= [0, 0, null, t.artistId || null];
+    if (isPlay) { Y.n++; tr[0]++; ar[0]++; }
+    Y.s += secs; tr[1] += secs; ar[1] += secs;
+    if (!ar[2] && t.image && t.source !== 'local') ar[2] = t.image;
+    if (!ar[3] && t.artistId) ar[3] = t.artistId;
+    Y.mo[d.getMonth()] += secs; Y.hr[d.getHours()] += secs; Y.wd[d.getDay()] += secs;
+    const k = `${d.getMonth() + 1}-${d.getDate()}`; Y.dy[k] = (Y.dy[k] || 0) + secs;
+  },
+  // Prima volta con il Wrapped: ricostruisce gli anni dagli ascolti già salvati
+  backfill() {
+    if (this.data.yv === 1) return;
+    this.data.y = {};
+    for (const e of this.data.ev) { const t = this.data.tracks[e.i]; if (t) { this.addYear(t, e.d, 0, true); this.addYear(t, e.d, e.s || 0, false); } }
+    this.data.yv = 1; this.save();
+  },
   save() { this.saved = Date.now(); try { store.set('stats', this.data); } catch { this.data.ev.splice(0, 500); } },
-  reset() { this.data = { tracks: {}, ev: [] }; this.cur = null; store.del('stats'); },
+  reset() { this.data = { tracks: {}, ev: [], yv: 1 }; this.cur = null; store.del('stats'); },
 };
+Stats.backfill();
 window.addEventListener('pagehide', () => Stats.save());
 
 /* ============================================================ DATA CACHE */
@@ -1091,7 +1348,6 @@ const Data = {
       if (!this.offline.has('g.pl')) for (const p of gpl) this.get('g.t.' + p.id, () => Google.playlistTracks(p.id, p.podcast)).catch(() => { });
     }
     out.push(...SpotifyLinks.asPlaylists());
-    if (!Spotify.connected && !Google.connected && !SpotifyLinks.all().length) out.push(...DEMO.lists);
     return out;
   },
   async tracksOf(source, id) {
@@ -1260,6 +1516,8 @@ function trackMenu(i) {
   const lists = MyLists.all();
   sheet(`
     <div class="sheet-head">${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>
+    <button class="sheet-item" data-act="q-next" data-i="${i}"><svg viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></svg><span>Riproduci dopo</span></button>
+    <button class="sheet-item" data-act="q-add" data-i="${i}">${ICON.queue}<span>Aggiungi in coda</span></button>
     <button class="sheet-item" data-act="share-track" data-i="${i}">${ICON.share}<span>Condividi</span></button>
     ${t.artistId ? `<button class="sheet-item" data-act="go-artist" data-i="${i}">${ICON.mic}<span>Vai all'artista</span></button>` : ''}
     ${t.albumId && !location.hash.startsWith('#/album/') ? `<button class="sheet-item" data-act="go-album" data-i="${i}">${ICON.queue}<span>Vai all'album</span></button>` : ''}
@@ -1332,8 +1590,10 @@ async function viewHome() {
   v.innerHTML = `
     <div class="chips">${filters.map(([k, n]) => `<button class="chip ${homeFilter === k ? 'on' : ''}" data-home="${k}">${n}</button>`).join('')}</div>
     <div class="hello"><h2>${greeting()}</h2><small>${esc(date)}</small></div>
-    ${anyConn ? '' : `<div class="banner" style="margin-top:18px"><div><b>Collega la tua musica</b><p>Un solo accesso con Google per YouTube Music. Intanto puoi provare la modalità demo.</p></div><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`}
-    ${Google.expired ? `<div class="banner" style="margin-top:18px"><div><b>Sessione scaduta</b><p>Google chiede un click ogni ora per rinnovare l'accesso.</p></div><button class="btn" data-act="g-renew">Rinnova</button></div>` : ''}
+    ${wrappedBanner('home')}
+    ${(() => { const r = !Player.current && Resume.get(); if (!r) return ''; const t = r.q[r.i] || r.q[0]; return `<button class="resume" data-act="resume">${thumb(t)}<span class="resume-t"><small>Riprendi da dove eri rimasto</small><b>${esc(t.title)}</b><span>${esc(t.artist)}${r.pos > 5 ? ' · ' + fmt(r.pos) : ''}</span></span><span class="resume-go">${PLAY_SVG}</span></button>`; })()}
+    ${anyConn ? '' : `<div class="banner" style="margin-top:18px"><div><b>Collega la tua musica</b><p>Un solo accesso con Google per YouTube Music. Intanto puoi esplorare i consigli qui sotto.</p></div><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`}
+    ${Google.expired ? `<div class="banner" style="margin-top:18px"><div><b>Sessione scaduta</b><p>Si rinnova da solo al prossimo tocco, oppure premi Rinnova.</p></div><button class="btn" data-act="g-renew">Rinnova</button></div>` : ''}
     ${prefs.showMix && show('music') ? `<div class="mix" id="mix"><div class="mix-bg" id="mixBg"></div>
       <span class="tag">${ICON.spark} Fatto per te</span>
       <h3>Mix infinito</h3>
@@ -1347,6 +1607,8 @@ async function viewHome() {
   if ($('#quick')) $('#quick').innerHTML = pls.slice(0, 10).map(p => `<a class="qtile" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<b>${esc(p.name)}</b><small>${p.liked ? 'La tua raccolta' : esc(p.owner || SRC[p.source].name)}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`).join('');
 
   const sections = [];
+  const recent = recentTracks();
+  if (show('music') && recent.length >= 3) sections.push(['Ascoltati di recente', 'Su Echos', Promise.resolve(recent)]);
   if (Spotify.connected && show('music')) {
     sections.push(['Ascoltati di recente', 'Spotify', Data.get('sp.recent', () => Spotify.recent())]);
     sections.push(['I tuoi preferiti del mese', 'Spotify', Data.get('sp.top', () => Spotify.top())]);
@@ -1364,7 +1626,7 @@ async function viewHome() {
       mixTracks = uniqBy([...base, ...r.tracks, ...(r.because?.tracks || []), ...(base.length ? [] : r.trending)], t => t.id);
       const c = mixTracks.find(t => t.image);
       if (c && $('#mixBg') && !$('#mixBg').style.backgroundImage) $('#mixBg').style.backgroundImage = `url('${c.image}')`;
-    }).catch(() => { if (!mixTracks.length) mixTracks = DEMO.tracks; });
+    }).catch(() => { });
   }
   const cover = mixTracks.find(t => t.image);
   if (cover && $('#mixBg')) $('#mixBg').style.backgroundImage = `url('${cover.image}')`;
@@ -1512,7 +1774,7 @@ async function runSearch(q) {
 let libFilter = 'all';
 async function viewLibrary() {
   view().innerHTML = `
-    <div class="chips">${[['all', 'Tutto'], ['mine', 'Sul telefono'], ['youtube', 'YouTube Music'], ['spotify', 'Spotify'], ['demo', 'Demo']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'Tutto'], ['mine', 'Sul telefono'], ['youtube', 'YouTube Music'], ['spotify', 'Spotify']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
     <div class="actions" style="margin-top:4px"><button class="btn tonal sm" data-act="pl-new">${ICON.add} Nuova playlist</button><button class="btn tonal sm" data-act="local-import">${ICON.upload} Importa brani</button></div>
     <div id="lib">${skeletonRow()}</div>`;
   const pls = (await Data.playlists()).filter(p => libFilter === 'all' || p.source === libFilter || (libFilter === 'mine' && (p.source === 'local' || p.source === 'echos')));
@@ -1570,7 +1832,10 @@ function viewStats() {
   const from = statPeriod === 'all' ? 0 : now - (+statPeriod) * DAY;
   const ev = all.filter(e => e.d >= from);
   const periods = [['7', '7 giorni'], ['30', '30 giorni'], ['all', 'Sempre']];
-  const chips = `<div class="chips">${periods.map(([k, n]) => `<button class="chip ${statPeriod === k ? 'on' : ''}" data-period="${k}">${n}</button>`).join('')}</div>`;
+  const past = wrappedYears().filter(y => y !== wrappedYear());
+  const chips = `<div class="chips">${periods.map(([k, n]) => `<button class="chip ${statPeriod === k ? 'on' : ''}" data-period="${k}">${n}</button>`).join('')}</div>
+    ${wrappedBanner('stats')}
+    ${past.length ? `<div class="wr-past">${past.map(y => `<button class="chip" data-act="wrapped" data-y="${y}">${ICON.spark} Wrapped ${y}</button>`).join('')}</div>` : ''}`;
   if (!ev.length) {
     view().innerHTML = `${chips}<div class="hello"><h2>Le tue statistiche</h2><small>${statPeriod === 'all' ? 'da quando usi Echos' : `ultimi ${statPeriod} giorni`}</small></div>
       <div class="block" style="padding:28px 24px;margin-top:18px"><div class="empty" style="padding:10px">${ICON.eq.replace('<svg', '<svg style="width:56px;height:56px;color:var(--primary)"')}<h3 style="margin-top:12px">Ancora niente da mostrare</h3>Ascolta qualche brano: un ascolto conta dopo 30 secondi. Qui vedrai i brani e gli artisti che ascolti di più e quanto tempo passi con la musica.</div></div>`;
@@ -1619,6 +1884,178 @@ function viewStats() {
   Player.sync();
 }
 
+/* ============================================================ WRAPPED
+   Ogni anno dal 1° dicembre (fino al 15 gennaio) arriva il riepilogo dell'anno, a "storie". */
+const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const WEEKDAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+function wrappedYear(d = new Date()) {
+  if (d.getMonth() === 11) return d.getFullYear();
+  if (d.getMonth() === 0 && d.getDate() <= 15) return d.getFullYear() - 1;
+  return null;
+}
+const wrappedYears = () => Object.keys(Stats.data.y || {}).map(Number).filter(y => (Stats.data.y[y].n || 0) > 0 && (y < new Date().getFullYear() || y === wrappedYear())).sort((a, b) => b - a);
+
+function wrappedData(y) {
+  const Y = Stats.data.y?.[y]; if (!Y || !Y.n) return null;
+  const mins = Math.round(Y.s / 60);
+  const tracks = Object.entries(Y.tr).map(([id, [n, s]]) => ({ t: Stats.data.tracks[id], n, s })).filter(x => x.t).sort((a, b) => b.n - a.n || b.s - a.s);
+  const artists = Object.entries(Y.ar).filter(([name]) => name && name !== 'Sconosciuto').map(([name, [n, s, image, dzId]]) => ({ name, n, s, image, dzId })).sort((a, b) => b.s - a.s || b.n - a.n);
+  const hr = Y.hr, parts = [['la mattina', 5, 12, 'Mattiniero', 'La tua giornata parte con la musica.'], ['il pomeriggio', 12, 18, 'Da pomeriggio', 'Le tue ore migliori sono dopo pranzo.'], ['la sera', 18, 23, 'Anima della sera', 'Quando cala il sole alzi il volume.'], ['di notte', 23, 29, 'Nottambulo', 'Quando tutti dormono, tu ascolti.']];
+  const partSecs = parts.map(([, a, b]) => { let s = 0; for (let h = a; h < b; h++) s += hr[h % 24]; return s; });
+  const part = parts[partSecs.indexOf(Math.max(...partSecs))];
+  const topMonth = Y.mo.indexOf(Math.max(...Y.mo)), topWd = Y.wd.indexOf(Math.max(...Y.wd));
+  const best = Object.entries(Y.dy).sort((a, b) => b[1] - a[1])[0];
+  return { y, mins, plays: Y.n, tracks, artists, months: Y.mo.map(s => Math.round(s / 60)), topMonth, topWd, part, best: best ? { day: best[0], mins: Math.round(best[1] / 60) } : null };
+}
+
+const Wrapped = {
+  el: null, i: 0, slides: [], timer: null, paused: false, D: null, DUR: 8000,
+  async open(y) {
+    const D = wrappedData(y);
+    if (!D) return toast(`Non ci sono ascolti nel ${y}`);
+    this.D = D; this.i = 0;
+    store.set('wrappedSeen', { ...store.get('wrappedSeen', {}), [y]: true });
+    // foto vere degli artisti (dal catalogo), se mancano
+    await Promise.all(D.artists.slice(0, 5).map(async a => {
+      if (a.image && a.dzId) return;
+      try { const id = a.dzId || await Dz.findArtist(a.name); if (id) { const ar = await Dz.get(`artist/${id}`); a.image = ar.picture_xl || ar.picture_big || a.image; } } catch { }
+    }));
+    this.slides = this.build(D);
+    this.el?.remove();
+    const el = this.el = document.createElement('section');
+    el.className = 'wrapped'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Wrapped ${y}`);
+    el.innerHTML = `<div class="wr-bars">${this.slides.map(() => '<i><b></b></i>').join('')}</div>
+      <div class="wr-top"><img src="icon-192.png" alt=""><span>Wrapped ${y}</span><button class="ic sm" data-wr="close" title="Chiudi">${ICON.close}</button></div>
+      <div class="wr-stage"></div>
+      <button class="wr-nav prev" data-wr="prev" aria-label="Indietro"></button><button class="wr-nav next" data-wr="next" aria-label="Avanti"></button>`;
+    document.body.appendChild(el);
+    document.body.classList.add('wr-open');
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-wr]'); if (!b) return;
+      const a = b.dataset.wr;
+      if (a === 'close') return this.close();
+      if (a === 'prev') return this.go(this.i - 1);
+      if (a === 'next') return this.go(this.i + 1);
+      if (a === 'share') return this.share();
+      if (a === 'play') { Player.playList(D.tracks.slice(0, 50).map(x => x.t), 0, `Il tuo ${y}`); return this.close(); }
+      if (a === 'again') return this.go(0);
+    });
+    // tieni premuto per mettere in pausa, come nelle storie
+    el.addEventListener('pointerdown', e => { if (e.target.closest('.wr-nav')) { this.paused = true; el.classList.add('hold'); } });
+    const resume = () => { if (this.paused) { this.paused = false; el.classList.remove('hold'); } };
+    el.addEventListener('pointerup', resume); el.addEventListener('pointercancel', resume);
+    // la tua canzone dell'anno come colonna sonora
+    if (D.tracks[0]) Player.playList(D.tracks.slice(0, 5).map(x => x.t), 0, `Wrapped ${y}`);
+    this.go(0);
+  },
+  close() {
+    clearInterval(this.timer); this.el?.remove(); this.el = null; document.body.classList.remove('wr-open');
+    if (location.hash.startsWith('#/home') || location.hash === '' || location.hash.startsWith('#/stats')) render();
+  },
+  go(i) {
+    if (i < 0) i = 0;
+    if (i >= this.slides.length) return this.close();
+    this.i = i;
+    const s = this.slides[i], st = this.el.querySelector('.wr-stage');
+    this.el.style.setProperty('--wa', s.c[0]); this.el.style.setProperty('--wb', s.c[1]); this.el.style.setProperty('--wc', s.c[2] || '#000');
+    st.innerHTML = `<div class="wr-slide ${s.cls || ''}">${s.html}</div>`;
+    this.el.querySelectorAll('.wr-bars i').forEach((b, k) => { b.className = k < i ? 'done' : ''; b.firstChild.style.width = k < i ? '100%' : '0%'; });
+    // numeri che salgono
+    st.querySelectorAll('[data-count]').forEach(n => {
+      const to = +n.dataset.count, t0 = performance.now();
+      const step = now => { const p = Math.min(1, (now - t0) / 1400), e = 1 - Math.pow(1 - p, 3); n.textContent = Math.round(to * e).toLocaleString('it-IT'); if (p < 1 && this.el) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+    clearInterval(this.timer);
+    let t = 0; const last = i === this.slides.length - 1, bar = this.el.querySelectorAll('.wr-bars i')[i].firstChild;
+    this.timer = setInterval(() => {
+      if (this.paused || !this.el) return;
+      t += 50; bar.style.width = Math.min(100, t / this.DUR * 100) + '%';
+      if (t >= this.DUR && !last) this.go(this.i + 1);
+      if (t >= this.DUR && last) clearInterval(this.timer);
+    }, 50);
+  },
+  build(D) {
+    const img = (src, name, cls = '') => src ? `<div class="wr-img ${cls}" style="background-image:url('${esc(src)}')"></div>` : `<div class="wr-img gen ${cls}" style="background:${genGradient(name)}">${esc((name || '♪')[0])}</div>`;
+    const tA = D.artists[0], tT = D.tracks[0];
+    const hours = Math.round(D.mins / 60), days = (D.mins / 1440);
+    const fun = D.mins >= 600 ? `Sono come ${Math.max(1, Math.round(D.mins / 110))} film uno dopo l'altro.` : D.mins >= 60 ? `Sono ${hours} ${hours === 1 ? 'ora' : 'ore'} di musica tutta per te.` : 'Ogni minuto conta.';
+    const S = [];
+    S.push({ c: ['#1ed760', '#0b3d1f', '#000'], cls: 'intro', html: `<div class="wr-kicker">Echos Music</div><h1 class="wr-huge">Il tuo<br><span>${D.y}</span><br>in musica</h1><p class="wr-sub">Un anno di ascolti, raccontato da te.<br>Tocca per andare avanti.</p>` });
+    S.push({ c: ['#ff4d8d', '#3a0b2b', '#120010'], html: `<div class="wr-kicker">Quest'anno hai ascoltato</div><div class="wr-number"><span data-count="${D.mins}">0</span></div><h2 class="wr-h">minuti di musica</h2><p class="wr-sub">${days >= 1 ? `Più di ${Math.floor(days)} ${Math.floor(days) === 1 ? 'giorno intero' : 'giorni interi'}. ` : ''}${fun}</p><p class="wr-sub small">${D.plays.toLocaleString('it-IT')} ascolti in tutto</p>` });
+    if (tA) S.push({ c: ['#7b5cff', '#1b0f4a', '#06021a'], html: `<div class="wr-kicker">Il tuo artista dell'anno</div>${img(tA.image, tA.name, 'round big')}<h1 class="wr-big">${esc(tA.name)}</h1><p class="wr-sub">${fmtTime(tA.s)} insieme · ${tA.n} ascolti</p>` });
+    if (D.artists.length > 1) S.push({ c: ['#ffb02e', '#4a2600', '#140900'], html: `<div class="wr-kicker">I tuoi artisti più ascoltati</div><ol class="wr-list">${D.artists.slice(0, 5).map((a, k) => `<li style="--d:${k * 120}ms"><span class="wr-rank">${k + 1}</span>${img(a.image, a.name, 'round')}<span class="wr-li"><b>${esc(a.name)}</b><small>${fmtTime(a.s)}</small></span></li>`).join('')}</ol>` });
+    if (tT) S.push({ c: ['#1ed760', '#06331a', '#000'], cls: 'song', html: `<div class="wr-kicker">La tua canzone dell'anno</div>${img(tT.t.image, tT.t.title, 'big spin')}<h1 class="wr-big">${esc(tT.t.title)}</h1><p class="wr-sub">${esc(tT.t.artist)}</p><p class="wr-sub small">L'hai ascoltata ${tT.n} ${tT.n === 1 ? 'volta' : 'volte'}</p>` });
+    if (D.tracks.length > 1) S.push({ c: ['#ff5a36', '#4a0f00', '#120300'], html: `<div class="wr-kicker">Le tue canzoni più ascoltate</div><ol class="wr-list">${D.tracks.slice(0, 5).map((x, k) => `<li style="--d:${k * 120}ms"><span class="wr-rank">${k + 1}</span>${img(x.t.image, x.t.title)}<span class="wr-li"><b>${esc(x.t.title)}</b><small>${esc(x.t.artist)} · ${x.n}×</small></span></li>`).join('')}</ol>` });
+    const mx = Math.max(1, ...D.months);
+    S.push({ c: ['#2ec5ff', '#062a4a', '#010814'], html: `<div class="wr-kicker">Il tuo mese più musicale</div><h1 class="wr-big cap">${MONTHS[D.topMonth]}</h1><div class="wr-months">${D.months.map((m, k) => `<i class="${k === D.topMonth ? 'on' : ''}" style="--h:${Math.max(4, m / mx * 100)}%;--d:${k * 60}ms"><span>${MONTHS[k][0].toUpperCase()}</span></i>`).join('')}</div><p class="wr-sub">${D.months[D.topMonth].toLocaleString('it-IT')} minuti solo a ${MONTHS[D.topMonth]}.</p>` });
+    S.push({ c: ['#c86bff', '#2d0a4a', '#0b0214'], html: `<div class="wr-kicker">Che ascoltatore sei</div><div class="wr-badge">${D.part[3]}</div><p class="wr-sub">Ascolti soprattutto ${D.part[0]}. ${D.part[4]}</p><p class="wr-sub small">Il tuo giorno preferito è ${D.topWd === 0 ? 'la' : 'il'} ${WEEKDAYS[D.topWd]}.</p>` });
+    const distinctA = D.artists.length, distinctT = D.tracks.length;
+    const bestTxt = D.best ? (() => { const [m, d] = D.best.day.split('-').map(Number); return `Il ${d} ${MONTHS[m - 1]} hai ascoltato ${D.best.mins} minuti: il tuo record.`; })() : '';
+    S.push({ c: ['#ffd23f', '#3d3000', '#0f0c00'], html: `<div class="wr-kicker">Hai esplorato</div><div class="wr-duo"><div><b data-count="${distinctT}">0</b><span>brani diversi</span></div><div><b data-count="${distinctA}">0</b><span>artisti diversi</span></div></div><p class="wr-sub">${bestTxt}</p>` });
+    S.push({ c: ['#1ed760', '#0e2a1a', '#000'], cls: 'summary', html: this.summaryHtml(D, img) });
+    return S;
+  },
+  summaryHtml(D, img) {
+    const a = D.artists[0];
+    return `<div class="wr-card">
+      <div class="wr-card-head">${img(a?.image, a?.name || 'Echos', 'square')}<div><small>Il mio ${D.y} su</small><b>Echos Music</b></div></div>
+      <div class="wr-cols">
+        <div><h4>Artisti top</h4><ol>${D.artists.slice(0, 5).map(x => `<li>${esc(x.name)}</li>`).join('')}</ol></div>
+        <div><h4>Brani top</h4><ol>${D.tracks.slice(0, 5).map(x => `<li>${esc(x.t.title)}</li>`).join('')}</ol></div>
+      </div>
+      <div class="wr-cols"><div><h4>Minuti ascoltati</h4><b class="wr-mins">${D.mins.toLocaleString('it-IT')}</b></div><div><h4>Ascoltatore</h4><b class="wr-mins sm">${D.part[3]}</b></div></div>
+    </div>
+    <div class="wr-actions"><button class="btn" data-wr="share">${ICON.share} Condividi</button><button class="btn tonal" data-wr="play">${PLAY_SVG} La tua top ${Math.min(50, D.tracks.length)}</button><button class="btn ghost" data-wr="again">Rivedi</button></div>`;
+  },
+  // Immagine 1080×1920 da condividere (solo testo e colori: niente immagini esterne)
+  async share() {
+    const D = this.D, c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 1080, 1920); bg.addColorStop(0, '#1ed760'); bg.addColorStop(.45, '#0e2a1a'); bg.addColorStop(1, '#000'); g.fillStyle = bg; g.fillRect(0, 0, 1080, 1920);
+    g.globalAlpha = .18; g.fillStyle = '#fff'; for (let k = 0; k < 60; k++) { const h = 40 + Math.abs(Math.sin(k * .7)) * 260; g.fillRect(40 + k * 17, 360 - h / 2, 8, h); } g.globalAlpha = 1;
+    await document.fonts?.ready;
+    const logo = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = 'icon-192.png'; });
+    if (logo) { g.save(); g.beginPath(); g.roundRect?.(90, 110, 130, 130, 30); g.clip(); g.drawImage(logo, 90, 110, 130, 130); g.restore(); }
+    g.fillStyle = '#fff'; g.font = '700 46px Outfit, sans-serif'; g.fillText(`Il mio ${D.y} su`, 250, 165); g.font = '800 64px Lexend, sans-serif'; g.fillText('Echos Music', 250, 235);
+    const col = (x, title, items) => {
+      g.font = '700 40px Outfit, sans-serif'; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText(title, x, 640);
+      g.fillStyle = '#fff'; g.font = '700 50px Outfit, sans-serif';
+      items.slice(0, 5).forEach((t, k) => { let s = `${k + 1}  ${t}`; while (g.measureText(s).width > 440 && s.length > 4) s = s.slice(0, -2); if (s !== `${k + 1}  ${t}`) s += '…'; g.fillText(s, x, 730 + k * 92); });
+    };
+    col(90, 'Artisti top', D.artists.map(a => a.name)); col(560, 'Brani top', D.tracks.map(x => x.t.title));
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '700 40px Outfit, sans-serif'; g.fillText('Minuti ascoltati', 90, 1330); g.fillText('Ascoltatore', 560, 1330);
+    g.fillStyle = '#fff'; g.font = '800 110px Lexend, sans-serif'; g.fillText(D.mins.toLocaleString('it-IT'), 90, 1450);
+    g.font = '800 58px Lexend, sans-serif'; g.fillText(D.part[3], 560, 1430);
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '600 36px Outfit, sans-serif'; g.fillText('echos-music.github.io', 90, 1800);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const file = new File([blob], `echos-wrapped-${D.y}.png`, { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: `Il mio ${D.y} su Echos Music`, text: `Il mio ${D.y} in musica 🎧` });
+    } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Immagine salvata ✓');
+  },
+};
+document.addEventListener('keydown', e => {
+  if (!Wrapped.el) return;
+  if (e.key === 'Escape') Wrapped.close();
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); e.stopImmediatePropagation(); Wrapped.go(Wrapped.i + 1); }
+  if (e.key === 'ArrowLeft') Wrapped.go(Wrapped.i - 1);
+}, true);
+function wrappedBanner(where = 'home') {
+  const y = wrappedYear();
+  if (y && Stats.data.y?.[y]?.n) {
+    const seen = store.get('wrappedSeen', {})[y];
+    return `<button class="wr-banner ${seen ? '' : 'new'}" data-act="wrapped" data-y="${y}"><span class="wr-banner-bg"></span><span class="wr-banner-txt"><small>${seen ? 'Rivedi' : 'È arrivato!'}</small><b>Il tuo Wrapped ${y}</b><span>I tuoi minuti, artisti e canzoni dell'anno</span></span><span class="wr-banner-go">${PLAY_SVG}</span></button>`;
+  }
+  if (where === 'stats') {
+    const now = new Date(), next = new Date(now.getFullYear(), 11, 1), left = Math.ceil((next - now) / DAY);
+    if (!y && left > 0) return `<div class="wr-teaser"><b>Il tuo Wrapped ${now.getFullYear()}</b><span>Arriva il 1° dicembre · mancano ${left} giorni</span></div>`;
+  }
+  return '';
+}
+
 /* ============================================================ IMPOSTAZIONI */
 const setItem = ({ href, act, icon, tone = 'mauve', title, sub = '', right }) => {
   const inner = `<span class="set-ico ${tone}">${icon}</span><span class="set-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right ?? `<span class="chev">${ICON.chev}</span>`}`;
@@ -1628,7 +2065,7 @@ const prefValue = k => k === 'shuffle' ? Player.shuffle : k === 'repeat' ? Playe
 const toggleItem = (key, icon, tone, title, sub) => setItem({ icon, tone, title, sub, right: `<span class="switch"><input type="checkbox" data-pref="${key}" ${prefValue(key) ? 'checked' : ''}></span>`, act: '' }).replace('<button class="set-item" ', '<label class="set-item" ').replace(/<\/button>$/, '</label>');
 
 const SETTINGS_TITLES = { youtube: 'YouTube', spotify: 'Spotify', aspetto: 'Aspetto', audio: 'Audio', libreria: 'Libreria', dati: 'Dati e spazio', info: 'Informazioni' };
-const APP_VERSION = '6.0';
+const APP_VERSION = '7.0';
 
 async function viewSettings(sub) {
   const v = view();
@@ -1737,6 +2174,12 @@ async function viewSettings(sub) {
         ${setItem({ href: '#/pl/local/all', icon: ICON.phone, tone: 'olive', title: 'Brani importati', sub: `${locals.length} brani · ${mb.toFixed(1)} MB${free}` })}
         ${setItem({ act: 'local-import', icon: ICON.upload, tone: 'mauve', title: 'Importa brani', sub: 'Scegli file MP3, M4A, OGG, WAV, FLAC', right: '' })}
       </div>
+      <div class="set-title">Backup</div>
+      <div class="group">
+        ${setItem({ act: 'backup-export', icon: ICON.upload, tone: 'olive', title: 'Esporta backup', sub: 'Playlist, statistiche, Wrapped e impostazioni in un file', right: '' })}
+        ${setItem({ act: 'backup-import', icon: ICON.refresh, tone: 'mauve', title: 'Ripristina backup', sub: 'Per un telefono nuovo o dopo aver cancellato i dati', right: '' })}
+      </div>
+      <p class="set-note">I file musicali importati non entrano nel backup (sarebbe enorme): sul nuovo telefono reimportali.</p>
       <div class="set-title">Su questo dispositivo</div>
       <div class="group">
         ${setItem({ act: 'clear-cache', icon: ICON.refresh, tone: 'olive', title: 'Svuota cache', sub: 'Ricarica playlist e brani da capo (la copia offline resta)', right: '' })}
@@ -1753,6 +2196,9 @@ async function viewSettings(sub) {
       <div class="set-title">Sistema</div>
       <div class="group">
         ${setItem({ act: 'update', icon: ICON.refresh, tone: 'olive', title: 'Cerca aggiornamenti', sub: 'Scarica l\'ultima versione di Echos', right: '' })}
+        ${setItem({ href: 'https://github.com/echos-music/echos-music.github.io/releases/latest', icon: ICON.phone, tone: 'wine', title: 'App per Android', sub: 'Scarica l\'ultima versione (APK)' }).replace('<a ', '<a target="_blank" rel="noopener" ')}
+        ${setItem({ act: 'onboarding', icon: ICON.info, tone: 'olive', title: 'Guida iniziale', sub: 'Rivedi le schermate di benvenuto', right: '' })}
+        ${setItem({ href: 'privacy.html', icon: ICON.cloud, tone: 'mauve', title: 'Privacy', sub: 'Quali dati usa Echos (nessuno lascia il tuo telefono)' }).replace('<a ', '<a target="_blank" rel="noopener" ')}
         ${setItem({ href: 'https://github.com/echos-music/echos-music.github.io', icon: ICON.link, tone: 'mauve', title: 'Codice sorgente', sub: 'github.com/echos-music' }).replace('<a ', '<a target="_blank" rel="noopener" ')}
       </div>`;
   }
@@ -1792,9 +2238,44 @@ async function renderSide() {
   av.style.backgroundImage = img ? `url('${img}')` : ''; av.textContent = img ? '' : (name[0] || '♪').toUpperCase();
 }
 function renderQueue() {
-  const q = Player.queue.slice(Player.index);
-  $('#queueList').innerHTML = q.length ? q.map((t, k) => `<div class="tr ${k === 0 ? 'playing' : ''}" data-q="${Player.index + k}" data-id="${esc(t.id)}">${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><span class="src-badge" data-src="${t.source}">${SRC[t.source].name}</span></div>`).join('') : '<div class="empty">La coda è vuota</div>';
+  const q = Player.queue.slice(Player.index), base = Player.index;
+  if (!q.length) { $('#queueList').innerHTML = '<div class="empty">La coda è vuota</div>'; return; }
+  const row = (t, k) => `<div class="tr q-row ${k === 0 ? 'playing' : ''}" data-q="${base + k}" data-id="${esc(t.id)}">
+    ${k === 0 ? '<span class="q-now">♪</span>' : `<span class="q-handle" data-drag="${base + k}" title="Trascina per spostare"><svg viewBox="0 0 24 24"><path d="M3 15h18v-2H3v2zm0 4h18v-2H3v2zm0-8h18V9H3v2zm0-6v2h18V5H3z"/></svg></span>`}
+    ${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div>
+    ${k === 0 ? '' : `<button class="ic sm" data-act="q-del" data-qi="${base + k}" title="Togli dalla coda">${ICON.close}</button>`}</div>`;
+  $('#queueList').innerHTML = `<div class="q-label">In riproduzione</div>${row(q[0], 0)}${q.length > 1 ? `<div class="q-label">Prossimi · ${q.length - 1}</div>${q.slice(1).map((t, k) => row(t, k + 1)).join('')}` : '<div class="empty" style="padding:20px">Nient\'altro in coda.<br>Usa ⋮ → "Aggiungi in coda" su un brano.</div>'}`;
 }
+// Trascina per riordinare la coda (dito o mouse)
+(() => {
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.q-handle'); if (!h) return;
+    e.preventDefault();
+    const rowEl = h.closest('.q-row');
+    drag = { from: +h.dataset.drag, row: rowEl, y0: e.clientY, list: $('#queueList') };
+    rowEl.classList.add('dragging'); h.setPointerCapture?.(e.pointerId);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    drag.row.style.transform = `translateY(${e.clientY - drag.y0}px)`;
+    const rows = [...drag.list.querySelectorAll('.q-row:not(.playing)')].filter(r => r !== drag.row);
+    rows.forEach(r => r.classList.remove('drop-before', 'drop-after'));
+    const over = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom; });
+    if (over) { const b = over.getBoundingClientRect(); over.classList.add(e.clientY < b.top + b.height / 2 ? 'drop-before' : 'drop-after'); }
+    drag.over = over;
+  });
+  const end = () => {
+    if (!drag) return;
+    const { from, over, row } = drag; drag = null;
+    row.classList.remove('dragging'); row.style.transform = '';
+    if (!over) return renderQueue();
+    let to = +over.dataset.q; const after = over.classList.contains('drop-after');
+    if (after) to += 1; if (from < to) to -= 1;
+    Player.move(from, to);
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
 
 /* ============================================================ YT placement */
 function placeYt() {
@@ -1815,6 +2296,7 @@ function bindRange(sel, onChange) {
 }
 
 document.addEventListener('click', async e => {
+  if (e.target.closest('.q-handle, .wrapped')) return;
   const t = e.target.closest('[data-act],[data-more],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme],[data-period]');
   if (!t) return;
   if (t.dataset.more != null) { e.stopPropagation(); return trackMenu(+t.dataset.more); }
@@ -1838,6 +2320,17 @@ document.addEventListener('click', async e => {
   if (t.dataset.genre) { $('#q').value = t.dataset.genre; return runSearch(t.dataset.genre); }
   switch (t.dataset.act) {
     case 'sheet-close': $('#sheet')?.close(); return;
+    case 'wrapped': return Wrapped.open(+t.dataset.y);
+    case 'resume': t.remove(); return Resume.play();
+    case 'backup-export': return Backup.export();
+    case 'backup-import': return Backup.pick();
+    case 'onboarding': store.del('onboarded'); return Onboarding.show();
+    case 'q-next': case 'q-add': {
+      const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close(); if (!tr) return;
+      return t.dataset.act === 'q-next' ? Player.playNext(tr) : Player.enqueue(tr);
+    }
+    case 'q-del': return Player.removeAt(+t.dataset.qi);
+    case 'sleep': $('#sheet')?.close(); return Sleep.set(+t.dataset.min);
     case 'reco-refresh': {
       t.classList.add('spin'); toast('Cerco nuovi consigli…', 1500);
       await Reco.get(true).catch(() => null); return viewHome();
@@ -1956,7 +2449,16 @@ $('#btnQueue').onclick = $('#npQueue').onclick = () => { renderQueue(); $('#queu
 $('#queueClose').onclick = () => $('#queueDrawer').classList.remove('open');
 $('#ytMin').onclick = () => $('#ytHost').classList.toggle('min');
 $('#avatarBtn').onclick = () => location.hash = '#/settings';
-$('#npShare').onclick = () => Player.current && Share.send(Share.track(Player.current));
+$('#npLyrics').onclick = () => Lyrics.toggle();
+$('#npSleep').onclick = () => Sleep.menu();
+$('#queueClear').onclick = () => { Player.clearUpcoming(); toast('Coda svuotata', 1200); };
+(() => {
+  const box = $('#npLyricsBox'); let tm;
+  const hold = () => { Lyrics.userScroll = true; clearTimeout(tm); tm = setTimeout(() => { Lyrics.userScroll = false; }, 4000); };
+  box.addEventListener('wheel', hold, { passive: true }); box.addEventListener('touchmove', hold, { passive: true });
+  box.addEventListener('click', e => { const p = e.target.closest('.ly-line'); if (p) { Player.engine?.seek(+p.dataset.lt); Lyrics.userScroll = false; } });
+})();
+$('#npShare').onclick =() => Player.current && Share.send(Share.track(Player.current));
 $('#npQueueB').onclick =() => { renderQueue(); $('#queueDrawer').classList.toggle('open'); };
 let volBeforeMute = null;
 $('#npMute').onclick = () => {
@@ -2007,19 +2509,25 @@ if ('mediaSession' in navigator) {
   try { ms.setActionHandler('seekto', d => Player.engine?.seek(d.seekTime)); } catch { }
 }
 window.addEventListener('hashchange', render);
+// primo tocco dopo la scadenza → rinnovo automatico dell'accesso Google
+document.addEventListener('click', e => { if (Google.connected && !e.target.closest('[data-act="g-renew"],[data-act="g-in"],[data-onb]')) Google.renew(); }, true);
 window.addEventListener('offline', () => toast('Sei offline: puoi ascoltare i brani salvati sul telefono', 3500));
 window.addEventListener('online', () => { toast('Di nuovo online ✓', 1500); Data.reset(); });
 window.addEventListener('resize', placeYt);
-setInterval(() => Player.engine && Player.sync(), 500);
+setInterval(() => { if (Player.engine) Player.sync(); Sleep.tick(); }, 500);
 
-if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data, Share };   // solo per i test in locale
+if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data, Share, Stats, Wrapped, Player };   // solo per i test in locale
 
 /* ============================================================ BOOT */
 (async () => {
   syncToggles();
   if (await Spotify.handleCallback().catch(() => false)) Data.reset();
   if (store.get('g.token') && !(await Google.token())) Google.expired = true;
+  if (Google.connected) Google.init().catch(() => { });   // pronto per il rinnovo al primo tocco
   render();
+  Onboarding.show();
+  const wy = wrappedYear();
+  if (wy && Stats.data.y?.[wy]?.n && !store.get('wrappedSeen', {})[wy]) setTimeout(() => toast(`🎉 Il tuo Wrapped ${wy} è pronto! Lo trovi in Home`, 4500), 1500);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });

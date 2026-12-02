@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.echos_music.twa",
+    "sha256_cert_fingerprints": ["85:00:DF:6B:F4:25:F5:8F:A9:CB:1B:DC:DC:CD:BD:F5:2A:78:46:A8:4C:17:19:FC:94:57:06:0B:11:47:72:18"]
+  }
+}]
