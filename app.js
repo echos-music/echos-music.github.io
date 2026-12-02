@@ -37,6 +37,8 @@ const SRC = {
   podcast: { name: 'Podcast', color: '#f59e0b' },
   amazon: { name: 'Amazon Music', color: '#25d1da' },
   demo: { name: 'Demo', color: '#a78bfa' },
+  local: { name: 'Sul telefono', color: '#a9e48d' },
+  echos: { name: 'Echos', color: '#f0c4c7' },
 };
 const LOGOS = {
   spotify: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.3.9zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.1-1.2a.8.8 0 1 1-.5-1.5c3.7-1.1 8.3-.6 11.4 1.4.4.2.5.7.2 1zm.1-2.8C14.6 9 9.4 8.8 6.3 9.7a.9.9 0 1 1-.5-1.8c3.5-1 9.3-.8 13 1.4a.9.9 0 0 1-.9 1.6z"/></svg>',
@@ -80,6 +82,12 @@ const ICON = {
   link: ic('M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'),
   vol: ic('M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z'),
   mute: ic('M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z'),
+  more: ic('M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'),
+  add: ic('M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'),
+  upload: ic('M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z'),
+  phone: ic('M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z'),
+  trash: ic('M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z'),
+  offline: ic('M23.64 7c-.45-.34-4.93-4-11.64-4-1.5 0-2.89.19-4.15.48L18.18 13.8 23.64 7zm-6.6 8.22L3.27 1.44 2 2.72l2.05 2.06C1.91 5.76.59 6.82.36 7l11.63 14.49.01.01.01-.01 3.9-4.86 3.32 3.32 1.27-1.27-3.46-3.46z'),
   shuffle: ic('M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z'),
 };
 
@@ -563,6 +571,171 @@ const SpotifyEmbed = {
   state() { return { pos: this.data.position / 1000, dur: this.data.duration / 1000, paused: this.data.isPaused }; },
 };
 
+/* ============================================================ MUSICA SUL TELEFONO
+   I file audio importati restano nel telefono (IndexedDB) e si ascoltano anche offline. */
+const LocalDB = {
+  _db: null,
+  open() {
+    return this._db ||= new Promise((res, rej) => {
+      const r = indexedDB.open('echos-local', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('tracks', { keyPath: 'id' });
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('tracks', mode), st = t.objectStore('tracks'), out = fn(st);
+      t.oncomplete = () => res(out?.result ?? out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  },
+  put(rec) { return this.tx('readwrite', s => s.put(rec)); },
+  get(id) { return this.tx('readonly', s => s.get(id)); },
+  del(id) { return this.tx('readwrite', s => s.delete(id)); },
+  all() { return this.tx('readonly', s => s.getAll()); },
+  _urls: new Map(),
+  coverUrl(rec) {
+    if (!rec.cover) return null;
+    if (!this._urls.has(rec.id)) this._urls.set(rec.id, URL.createObjectURL(rec.cover));
+    return this._urls.get(rec.id);
+  },
+  toTrack(rec) {
+    return { id: 'local:' + rec.id, localId: rec.id, source: 'local', kind: 'music', title: rec.title, artist: rec.artist, album: rec.album, duration: rec.duration, image: this.coverUrl(rec) };
+  },
+  async tracks() { return (await this.all()).sort((a, b) => b.added - a.added).map(r => this.toTrack(r)); },
+};
+
+// Legge titolo, artista, album e copertina dai tag ID3 (MP3). Per gli altri formati usa il nome del file.
+async function readTags(file) {
+  const out = {};
+  try {
+    const head = new DataView(await file.slice(0, 10).arrayBuffer());
+    if (head.byteLength < 10 || String.fromCharCode(head.getUint8(0), head.getUint8(1), head.getUint8(2)) !== 'ID3') return out;
+    const ver = head.getUint8(3), syncsafe = (d, o) => (d.getUint8(o) << 21) | (d.getUint8(o + 1) << 14) | (d.getUint8(o + 2) << 7) | d.getUint8(o + 3);
+    const size = syncsafe(head, 6), buf = new Uint8Array(await file.slice(10, 10 + size).arrayBuffer()), d = new DataView(buf.buffer);
+    const text = (b, enc) => {
+      if (enc === 0) return new TextDecoder('latin1').decode(b);
+      if (enc === 3) return new TextDecoder('utf-8').decode(b);
+      if (enc === 2) return new TextDecoder('utf-16be').decode(b);
+      return new TextDecoder(b[0] === 0xFE ? 'utf-16be' : 'utf-16le').decode(b[0] === 0xFE || b[0] === 0xFF ? b.subarray(2) : b);
+    };
+    const clean = s => s.replace(/\0+$/, '').split('\0')[0].trim();
+    const skipStr = (b, p, enc) => { // fine di una stringa terminata da zero
+      if (enc === 1 || enc === 2) { while (p + 1 < b.length && (b[p] || b[p + 1])) p += 2; return p + 2; }
+      while (p < b.length && b[p]) p++; return p + 1;
+    };
+    const idLen = ver === 2 ? 3 : 4, hdr = ver === 2 ? 6 : 10;
+    const MAP = { TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TALB: 'album', TAL: 'album' };
+    for (let p = 0; p + hdr <= buf.length;) {
+      const id = String.fromCharCode(...buf.subarray(p, p + idLen));
+      if (!/^[A-Z0-9]+$/.test(id)) break;
+      const len = ver === 2 ? (buf[p + 3] << 16) | (buf[p + 4] << 8) | buf[p + 5] : ver === 4 ? syncsafe(d, p + 4) : d.getUint32(p + 4);
+      const body = buf.subarray(p + hdr, p + hdr + len);
+      if (MAP[id] && body.length > 1) out[MAP[id]] = clean(text(body.subarray(1), body[0]));
+      if ((id === 'APIC' || id === 'PIC') && !out.cover && body.length > 10) {
+        const enc = body[0]; let q, mime;
+        if (id === 'PIC') { mime = 'image/' + String.fromCharCode(...body.subarray(1, 4)).toLowerCase().replace('jpg', 'jpeg'); q = 5; }
+        else { q = 1; while (body[q]) q++; mime = new TextDecoder('latin1').decode(body.subarray(1, q)) || 'image/jpeg'; q += 2; }
+        q = skipStr(body, q, enc);
+        out.cover = new Blob([body.slice(q)], { type: mime.includes('/') ? mime : 'image/' + mime });
+      }
+      if (len <= 0) break;
+      p += hdr + len;
+    }
+  } catch (e) { console.warn('tag non letti', e); }
+  return out;
+}
+const audioDuration = file => new Promise(res => {
+  const a = new Audio(), u = URL.createObjectURL(file);
+  const done = v => { URL.revokeObjectURL(u); res(v); };
+  a.preload = 'metadata'; a.onloadedmetadata = () => done(isFinite(a.duration) ? Math.round(a.duration) : 0); a.onerror = () => done(-1);
+  setTimeout(() => done(0), 8000); a.src = u;
+});
+
+const Local = {
+  async import(files) {
+    files = [...files].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|webm)$/i.test(f.name));
+    if (!files.length) return toast('Nessun file audio selezionato');
+    try { await navigator.storage?.persist?.(); } catch { }
+    let ok = 0;
+    for (const [i, f] of files.entries()) {
+      toast(`Importo ${i + 1} di ${files.length}: ${f.name}`, 60000);
+      const dur = await audioDuration(f);
+      if (dur < 0) continue;   // formato che il telefono non sa riprodurre
+      const tags = await readTags(f);
+      let title = tags.title, artist = tags.artist;
+      if (!title) {
+        const base = f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').replace(/^\d+[\s.-]+/, '');
+        const m = base.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+        [artist, title] = m ? [artist || m[1], m[2]] : [artist, base];
+      }
+      try {
+        await LocalDB.put({ id: crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2), title: title.trim(), artist: (artist || 'Artista sconosciuto').trim(), album: tags.album || '', duration: dur, added: Date.now() + i, file: f, cover: tags.cover || null, name: f.name, size: f.size });
+        ok++;
+      } catch (e) { console.error(e); toast('Spazio esaurito sul telefono'); break; }
+    }
+    toast(ok ? `${ok} ${ok === 1 ? 'brano importato' : 'brani importati'} ✓` : 'Impossibile importare questi file', 3000);
+    return ok;
+  },
+  async remove(localId) {
+    await LocalDB.del(localId);
+    MyLists.all().forEach(p => { p.items = p.items.filter(x => x.localId !== localId); });
+    MyLists.save();
+  },
+  pick() {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac'; inp.multiple = true;
+    inp.onchange = async () => { if (await this.import(inp.files)) render(); };
+    inp.click();
+  },
+};
+
+/* ============================================================ LE MIE PLAYLIST (create in Echos) */
+const MyLists = {
+  _all: null,
+  all() { return this._all ||= store.get('mylists', []); },
+  save() { store.set('mylists', this.all()); },
+  get(id) { return this.all().find(p => p.id === id); },
+  create(name) { const p = { id: 'm' + Date.now().toString(36), name, items: [], created: Date.now() }; this.all().unshift(p); this.save(); return p; },
+  remove(id) { this._all = this.all().filter(p => p.id !== id); this.save(); },
+  rename(id, name) { const p = this.get(id); if (p) { p.name = name; this.save(); } },
+  snap(t) { const { id, source, title, artist, album, duration, ytId, uri, spId, kind, localId } = t; return { id, source, title, artist, album, duration, ytId, uri, spId, kind, localId, image: source === 'local' ? null : t.image }; },
+  add(id, t) { const p = this.get(id); if (!p) return false; if (p.items.some(x => x.id === t.id)) return 'dup'; p.items.push(this.snap(t)); this.save(); return true; },
+  drop(id, trackId) { const p = this.get(id); if (p) { p.items = p.items.filter(x => x.id !== trackId); this.save(); } },
+  async tracks(id) {
+    const p = this.get(id); if (!p) return [];
+    const locals = p.items.some(x => x.source === 'local') ? new Map((await LocalDB.all()).map(r => [r.id, r])) : new Map();
+    return p.items.map(x => x.source === 'local' ? (locals.has(x.localId) ? LocalDB.toTrack(locals.get(x.localId)) : null) : { ...x }).filter(Boolean);
+  },
+  asPlaylists() { return this.all().map(p => ({ id: p.id, source: 'echos', name: p.name, owner: `${p.items.length} ${p.items.length === 1 ? 'brano' : 'brani'}`, image: p.items.find(x => x.image)?.image || null, mine: true })); },
+};
+
+const LocalEngine = {
+  audio: null, url: null,
+  ensure() {
+    if (this.audio) return this.audio;
+    const a = this.audio = new Audio();
+    a.preload = 'auto';
+    a.addEventListener('ended', () => Player.onEnded());
+    a.addEventListener('play', () => Player.sync()); a.addEventListener('pause', () => Player.sync());
+    return a;
+  },
+  async load(t) {
+    const rec = await LocalDB.get(t.localId);
+    if (!rec) throw new Error('File non più sul telefono');
+    const a = this.ensure();
+    if (this.url) URL.revokeObjectURL(this.url);
+    a.src = this.url = URL.createObjectURL(rec.file);
+    await a.play();
+  },
+  play() { this.audio?.play().catch(() => { }); },
+  pause() { this.audio?.pause(); },
+  stop() { this.audio?.pause(); },
+  seek(s) { if (this.audio) this.audio.currentTime = s; },
+  setVolume(v) { this.ensure().volume = v; },
+  state() { const a = this.audio; return a ? { pos: a.currentTime || 0, dur: isFinite(a.duration) ? a.duration : 0, paused: a.paused } : { pos: 0, dur: 0, paused: true }; },
+};
+
 /* ============================================================ MEDIA SESSION KEEPER
    L'audio vero suona dentro l'iframe di YouTube/Spotify, quindi Android mostrerebbe
    la notifica di YouTube (o niente). Un <audio> silenzioso nella pagina principale fa sì
@@ -585,6 +758,7 @@ const Keeper = {
   sync(paused) {
     if (!('mediaSession' in navigator)) return;
     this.el ||= this.make();
+    if (Player.engine === LocalEngine || Player.engine === DemoEngine) paused = true;   // qui l'audio è già nella pagina
     if (!paused && this.el.paused) this.el.play().catch(() => { });
     else if (paused && !this.el.paused) this.el.pause();
   },
@@ -597,6 +771,7 @@ const Player = {
 
   async engineFor(t) {
     if (t.source === 'demo') return DemoEngine;
+    if (t.source === 'local') return LocalEngine;
     if (t.source === 'youtube' || t.source === 'ytmusic' || t.source === 'podcast') return YTEngine;
     if (t.source === 'spotify') {
       const me = await Spotify.me().catch(() => null);
@@ -615,6 +790,12 @@ const Player = {
     if (i < 0 || i >= this.queue.length) return;
     this.index = i;
     const t = this.current;
+    if (!navigator.onLine && t.source !== 'local' && t.source !== 'demo') {
+      toast('Sei offline: si possono ascoltare solo i brani salvati sul telefono', 3500);
+      const nxt = this.queue.findIndex((x, k) => k > i && x.source === 'local');
+      if (nxt > 0) return this.playAt(nxt);
+      this.engine?.pause(); return this.sync();
+    }
     const eng = await this.engineFor(t);
     if (this.engine && this.engine !== eng) this.engine.stop();
     this.engine = eng;
@@ -686,7 +867,10 @@ async function updateNowPlaying(t) {
   $('#npFrom').textContent = Player.from || SRC[t.source].name;
   document.title = `${t.title} · ${t.artist} — Echos Music`;
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: t.image ? [{ src: t.image, sizes: '512x512' }] : [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
+    let art = t.image;
+    // la notifica di Android non sempre legge i blob: per i brani del telefono passo la copertina come data URL
+    if (art?.startsWith('blob:')) art = await fetch(art).then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); })).catch(() => null);
+    if (Player.current?.id === t.id) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: art ? [{ src: art, sizes: '512x512' }] : [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
   }
   const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
   $('#npOpen').hidden = !open; if (open) $('#npOpen').href = open;
@@ -711,8 +895,8 @@ const Stats = {
     const dt = this.last ? Math.min(2, (now - this.last) / 1000) : 0;
     this.last = now; this.cur.secs += dt;
     if (!this.cur.ev && this.cur.secs >= Math.min(30, (t.duration || 60) / 2)) {
-      const { id, source, title, artist, image, duration, ytId, uri, spId, kind } = t;
-      this.data.tracks[id] = { id, source, title, artist, image, duration, ytId, uri, spId, kind };
+      const { id, source, title, artist, image, duration, ytId, uri, spId, kind, localId } = t;
+      this.data.tracks[id] = { id, source, title, artist, image: source === 'local' ? null : image, duration, ytId, uri, spId, kind, localId };
       this.cur.ev = { i: id, d: now, s: 0 };
       this.data.ev.push(this.cur.ev);
       if (this.data.ev.length > 4000) this.data.ev.splice(0, this.data.ev.length - 4000);
@@ -728,26 +912,45 @@ window.addEventListener('pagehide', () => Stats.save());
 const Data = {
   cache: new Map(),
   reset() { this.cache.clear(); Google._pt.clear(); },
+  // Ogni lista scaricata viene salvata sul telefono: senza internet (o con la sessione
+  // Google scaduta) Echos mostra l'ultima copia salvata.
+  offline: new Set(),
   async get(key, fn) {
     if (this.cache.has(key)) return this.cache.get(key);
-    const p = fn().catch(e => { this.cache.delete(key); throw e; });
+    const p = fn().then(v => {
+      this.offline.delete(key);
+      try { store.set('off.' + key, v); } catch { /* spazio pieno: pazienza */ }
+      return v;
+    }).catch(e => {
+      this.cache.delete(key);
+      const saved = store.get('off.' + key);
+      if (saved) { this.offline.add(key); return saved; }
+      throw e;
+    });
     this.cache.set(key, p); return p;
   },
   async playlists() {
     const out = [];
+    out.push({ id: 'all', source: 'local', name: 'Sul telefono', owner: 'Ascolto offline', image: null, liked: true });
+    out.push(...MyLists.asPlaylists());
     if (Spotify.connected) {
       out.push({ id: 'liked', source: 'spotify', name: 'Brani che ti piacciono', owner: 'Spotify', image: null, liked: true });
       out.push(...await this.get('sp.pl', () => Spotify.playlists()).catch(() => []));
     }
     if (Google.connected) {
       out.push({ id: 'liked', source: 'youtube', name: 'Mi piace su YouTube Music', owner: 'YouTube Music', image: null, liked: true });
-      out.push(...await this.get('g.pl', () => Google.playlists()).catch(() => []));
+      const gpl = await this.get('g.pl', () => Google.playlists()).catch(() => []);
+      out.push(...gpl);
+      // salva subito anche i brani di ogni playlist, così si vedono anche offline
+      if (!this.offline.has('g.pl')) for (const p of gpl) this.get('g.t.' + p.id, () => Google.playlistTracks(p.id, p.podcast)).catch(() => { });
     }
     out.push(...SpotifyLinks.asPlaylists());
-    if (!out.length) out.push(...DEMO.lists);
+    if (!Spotify.connected && !Google.connected && !SpotifyLinks.all().length) out.push(...DEMO.lists);
     return out;
   },
   async tracksOf(source, id) {
+    if (source === 'local') return LocalDB.tracks();
+    if (source === 'echos') return MyLists.tracks(id);
     if (source === 'demo') return DEMO.lists.find(l => l.id === id)?.tracks || DEMO.tracks;
     if (source === 'spotify') return this.get('sp.t.' + id, () => Spotify.playlistTracks(id));
     return this.get('g.t.' + id, () => Google.playlistTracks(id));
@@ -758,8 +961,8 @@ const Data = {
 const view = () => $('#view');
 let currentTracks = [];   // tracks visible in the current view (for click-to-play)
 
-function trackRows(tracks, from) {
-  currentTracks = tracks; currentTracks.from = from;
+function trackRows(tracks, from, ctx = '') {
+  currentTracks = tracks; currentTracks.from = from; currentTracks.ctx = ctx;
   if (!tracks.length) return '<div class="empty">Nessun brano qui.</div>';
   return `<div class="tracks">${tracks.map((t, i) => `
     <div class="tr" data-i="${i}" data-id="${esc(t.id)}">
@@ -768,12 +971,48 @@ function trackRows(tracks, from) {
       <div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div>
       <span class="src-badge" data-src="${t.source}">${SRC[t.source].name}</span>
       <span class="d">${t.duration ? fmt(t.duration) : ''}</span>
+      <button class="ic sm tr-more" data-more="${i}" title="Altro" aria-label="Altre azioni">${ICON.more}</button>
     </div>`).join('')}</div>`;
+}
+
+/* Menu di un brano: aggiungi a playlist, togli, elimina dal telefono */
+function sheet(html) {
+  let d = $('#sheet');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'sheet'; d.className = 'sheet';
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    document.body.appendChild(d);
+  }
+  d.innerHTML = html; if (!d.open) d.showModal();
+  return d;
+}
+function trackMenu(i) {
+  const t = currentTracks[i]; if (!t) return;
+  const ctx = currentTracks.ctx || '';
+  const lists = MyLists.all();
+  sheet(`
+    <div class="sheet-head">${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>
+    <div class="sheet-title">Aggiungi a una playlist</div>
+    <button class="sheet-item" data-act="pl-new-add" data-i="${i}">${ICON.add}<span>Nuova playlist…</span></button>
+    ${lists.map(p => `<button class="sheet-item" data-act="pl-add" data-pl="${esc(p.id)}" data-i="${i}">${ICON.queue}<span>${esc(p.name)}</span><small>${p.items.length}</small></button>`).join('')}
+    ${ctx.startsWith('echos:') ? `<div class="sheet-sep"></div><button class="sheet-item" data-act="pl-drop" data-i="${i}">${ICON.close}<span>Togli da questa playlist</span></button>` : ''}
+    ${t.source === 'local' ? `<div class="sheet-sep"></div><button class="sheet-item danger" data-act="local-del" data-i="${i}">${ICON.trash}<span>Elimina dal telefono</span></button>` : ''}
+    <button class="sheet-item muted" data-act="sheet-close"><span>Annulla</span></button>`);
+}
+function askName(title, value = '') {
+  return new Promise(res => {
+    const d = sheet(`<form class="sheet-form" method="dialog"><div class="sheet-title" style="margin-top:4px">${title}</div>
+      <input id="sheetName" maxlength="60" placeholder="Nome della playlist" value="${esc(value)}" autocomplete="off">
+      <div class="sheet-row"><button class="btn ghost" value="no" type="button" data-act="sheet-close">Annulla</button><button class="btn" value="ok">Salva</button></div></form>`);
+    const inp = $('#sheetName'); setTimeout(() => inp.focus(), 50);
+    d.querySelector('form').onsubmit = () => { const v = inp.value.trim(); setTimeout(() => res(v || null)); };
+    d.addEventListener('close', () => setTimeout(() => res(null), 0), { once: true });
+  });
 }
 // Copertina per "Brani che ti piacciono": gradiente del tema con cuore / pollice
 function plThumb(p) {
   if (!p.liked) return thumb({ ...p, title: p.name });
-  return `<div class="thumb gen liked" style="background:linear-gradient(150deg, color-mix(in srgb, var(--primary-c) 60%, #fff 6%), color-mix(in srgb, var(--primary) 75%, var(--primary-c)))">${p.source === 'spotify' ? ICON.heart : ICON.thumb}</div>`;
+  return `<div class="thumb gen liked" style="background:linear-gradient(150deg, color-mix(in srgb, var(--primary-c) 60%, #fff 6%), color-mix(in srgb, var(--primary) 75%, var(--primary-c)))">${p.source === 'spotify' ? ICON.heart : p.source === 'local' ? ICON.phone : ICON.thumb}</div>`;
 }
 function plCard(p) {
   return `<a class="card" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<b>${esc(p.name)}</b><small><span class="src-badge" data-src="${p.source}">${SRC[p.source].name}</span> ${esc(p.desc || p.owner || '')}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`;
@@ -890,9 +1129,10 @@ async function runSearch(q) {
 let libFilter = 'all';
 async function viewLibrary() {
   view().innerHTML = `
-    <div class="chips">${[['all', 'Tutto'], ['youtube', 'YouTube Music'], ['spotify', 'Spotify'], ['demo', 'Demo']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'Tutto'], ['mine', 'Sul telefono'], ['youtube', 'YouTube Music'], ['spotify', 'Spotify'], ['demo', 'Demo']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
+    <div class="actions" style="margin-top:4px"><button class="btn tonal sm" data-act="pl-new">${ICON.add} Nuova playlist</button><button class="btn tonal sm" data-act="local-import">${ICON.upload} Importa brani</button></div>
     <div id="lib">${skeletonRow()}</div>`;
-  const pls = (await Data.playlists()).filter(p => libFilter === 'all' || p.source === libFilter);
+  const pls = (await Data.playlists()).filter(p => libFilter === 'all' || p.source === libFilter || (libFilter === 'mine' && (p.source === 'local' || p.source === 'echos')));
   if (!$('#lib')) return;
   $('#lib').innerHTML = pls.length ? `<div class="grid">${pls.map(plCard).join('')}</div>` : '<div class="empty"><h3>Niente qui</h3>Collega un account per vedere le tue playlist.</div>';
 }
@@ -902,15 +1142,22 @@ async function viewPlaylist(source, id) {
   const p = pls.find(x => x.source === source && x.id === id) || { id, source, name: 'Playlist', owner: '' };
   if (p.link) return viewSpotifyLink(p);
   const img = plThumb(p);
+  const extra = source === 'local' ? `<button class="btn tonal sm" data-act="local-import">${ICON.upload} Importa brani</button>`
+    : source === 'echos' ? `<button class="btn tonal sm" data-act="pl-rename" data-pl="${esc(id)}">Rinomina</button><button class="btn ghost sm" data-act="pl-delete" data-pl="${esc(id)}">${ICON.trash} Elimina</button>` : '';
   view().innerHTML = `
     <div class="hero">${img}<div><div class="kicker">Playlist · <span class="src-badge" data-src="${source}">${SRC[source].name}</span></div><h1>${esc(p.name)}</h1><p>${esc(p.desc || p.owner || '')}</p></div></div>
-    <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Riproduci in ordine casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button></div>
+    <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Riproduci in ordine casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button>${extra}</div>
     <div id="pltracks">${'<div class="skeleton" style="height:56px;margin:6px 0"></div>'.repeat(6)}</div>`;
   try {
     const tracks = await Data.tracksOf(source, id);
-    if ($('#pltracks')) $('#pltracks').innerHTML = trackRows(tracks, p.name);
+    if (!$('#pltracks')) return;
+    const offKey = (source === 'spotify' ? 'sp.t.' : 'g.t.') + id;
+    const note = Data.offline.has(offKey) ? `<p class="set-note offline-note">${ICON.offline} Copia salvata sul telefono: per ascoltare serve internet.</p>` : '';
+    const empty = source === 'local' && !tracks.length ? `<div class="empty"><h3>Nessun brano sul telefono</h3>Importa i tuoi file MP3: restano in Echos e si ascoltano anche senza internet.<div style="margin-top:14px"><button class="btn" data-act="local-import">${ICON.upload} Importa brani</button></div></div>`
+      : source === 'echos' && !tracks.length ? '<div class="empty"><h3>Playlist vuota</h3>Tocca ⋮ accanto a un brano e scegli questa playlist.</div>' : '';
+    $('#pltracks').innerHTML = note + (empty || trackRows(tracks, p.name, `${source}:${id}`));
     const tot = tracks.reduce((s, t) => s + (t.duration || 0), 0);
-    $('.hero p').textContent = `${p.owner ? p.owner + ' · ' : ''}${tracks.length} brani${tot ? ' · ' + Math.round(tot / 60) + ' min' : ''}`;
+    $('.hero p').textContent = `${p.owner && source !== 'echos' ? p.owner + ' · ' : ''}${tracks.length} ${tracks.length === 1 ? 'brano' : 'brani'}${tot >= 60 ? ' · ' + Math.round(tot / 60) + ' min' : ''}`;
   } catch (e) {
     $('#pltracks').innerHTML = `<div class="empty"><h3>Impossibile caricare</h3>${Google.expired ? 'Sessione YouTube scaduta. <button class="btn" data-act="g-renew">Rinnova</button>' : esc(e.message)}</div>`;
   }
@@ -1096,14 +1343,23 @@ async function viewSettings(sub) {
 
   if (sub === 'dati') {
     const used = Object.keys(localStorage).filter(k => k.startsWith('onda.')).reduce((s, k) => s + (localStorage.getItem(k) || '').length, 0);
+    const locals = await LocalDB.all().catch(() => []);
+    const mb = locals.reduce((s, r) => s + (r.size || r.file?.size || 0), 0) / 1048576;
+    const est = await navigator.storage?.estimate?.().catch(() => null);
+    const free = est?.quota ? ` · liberi circa ${((est.quota - est.usage) / 1073741824).toFixed(1)} GB` : '';
     v.innerHTML = `
-      <div class="set-title" style="margin-top:6px">Su questo dispositivo</div>
+      <div class="set-title" style="margin-top:6px">Musica sul telefono</div>
       <div class="group">
-        ${setItem({ act: 'clear-cache', icon: ICON.refresh, tone: 'olive', title: 'Svuota cache', sub: 'Ricarica playlist e brani da capo', right: '' })}
+        ${setItem({ href: '#/pl/local/all', icon: ICON.phone, tone: 'olive', title: 'Brani importati', sub: `${locals.length} brani · ${mb.toFixed(1)} MB${free}` })}
+        ${setItem({ act: 'local-import', icon: ICON.upload, tone: 'mauve', title: 'Importa brani', sub: 'Scegli file MP3, M4A, OGG, WAV, FLAC', right: '' })}
+      </div>
+      <div class="set-title">Su questo dispositivo</div>
+      <div class="group">
+        ${setItem({ act: 'clear-cache', icon: ICON.refresh, tone: 'olive', title: 'Svuota cache', sub: 'Ricarica playlist e brani da capo (la copia offline resta)', right: '' })}
         ${setItem({ act: 'stats-reset', icon: ICON.eq, tone: 'mauve', title: 'Azzera statistiche', sub: `${Stats.data.ev.length} ascolti registrati`, right: '' })}
         ${setItem({ act: 'wipe', icon: ICON.close, tone: 'wine', title: 'Cancella tutti i dati', sub: `Esci da tutto e azzera le impostazioni · ${(used / 1024).toFixed(1)} KB`, right: '' })}
       </div>
-      <p class="set-note">Echos non ha un server: accessi, link e impostazioni restano solo in questo browser.</p>`;
+      <p class="set-note">Echos non ha un server: accessi, link, impostazioni e brani importati restano solo su questo dispositivo. Le playlist di YouTube e Spotify vengono salvate per vederle anche offline; per ascoltarle serve internet.</p>`;
     return;
   }
 
@@ -1170,8 +1426,9 @@ function bindRange(sel, onChange) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme],[data-period]');
+  const t = e.target.closest('[data-act],[data-more],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme],[data-period]');
   if (!t) return;
+  if (t.dataset.more != null) { e.stopPropagation(); return trackMenu(+t.dataset.more); }
   if (t.dataset.period) { statPeriod = t.dataset.period; return viewStats(); }
   if (t.dataset.home) { homeFilter = t.dataset.home; return viewHome(); }
   if (t.dataset.theme) { setPref('theme', t.dataset.theme); return viewSettings('aspetto'); }
@@ -1191,6 +1448,40 @@ document.addEventListener('click', async e => {
   if (t.dataset.lib) { libFilter = t.dataset.lib; return viewLibrary(); }
   if (t.dataset.genre) { $('#q').value = t.dataset.genre; return runSearch(t.dataset.genre); }
   switch (t.dataset.act) {
+    case 'sheet-close': $('#sheet')?.close(); return;
+    case 'local-import': return Local.pick();
+    case 'pl-new': {
+      const name = await askName('Nuova playlist'); if (!name) return;
+      const p = MyLists.create(name); toast(`“${name}” creata ✓`);
+      location.hash = `#/pl/echos/${p.id}`; return;
+    }
+    case 'pl-new-add': case 'pl-add': {
+      const tr = currentTracks[+t.dataset.i]; if (!tr) return;
+      let id = t.dataset.pl;
+      if (t.dataset.act === 'pl-new-add') { const name = await askName('Nuova playlist'); if (!name) return; id = MyLists.create(name).id; }
+      const r = MyLists.add(id, tr); $('#sheet')?.close();
+      toast(r === 'dup' ? 'È già in questa playlist' : `Aggiunto a “${MyLists.get(id).name}” ✓`);
+      return renderSide();
+    }
+    case 'pl-drop': {
+      const tr = currentTracks[+t.dataset.i]; const plId = (currentTracks.ctx || '').slice(6);
+      MyLists.drop(plId, tr.id); $('#sheet')?.close(); toast('Tolto dalla playlist'); return render();
+    }
+    case 'pl-rename': {
+      const p = MyLists.get(t.dataset.pl); const name = await askName('Rinomina playlist', p?.name); if (!name) return;
+      MyLists.rename(p.id, name); return render();
+    }
+    case 'pl-delete': {
+      const p = MyLists.get(t.dataset.pl);
+      if (!p || !confirm(`Eliminare la playlist “${p.name}”? I brani non vengono cancellati.`)) return;
+      MyLists.remove(p.id); toast('Playlist eliminata'); location.hash = '#/library'; return;
+    }
+    case 'local-del': {
+      const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close();
+      if (!tr || !confirm(`Eliminare “${tr.title}” dal telefono? Il file salvato in Echos verrà cancellato.`)) return;
+      if (Player.current?.id === tr.id) { Player.engine?.pause(); }
+      await Local.remove(tr.localId); toast('Brano eliminato'); return render();
+    }
     case 'save-ids': saveIds(); toast('Configurazione salvata ✓'); return render();
     case 'sp-del':
       SpotifyLinks.remove(t.dataset.id); toast('Rimosso da Echos');
@@ -1208,8 +1499,9 @@ document.addEventListener('click', async e => {
       if (!confirm('Azzerare tutte le statistiche di ascolto? Non si possono recuperare.')) return;
       Stats.reset(); toast('Statistiche azzerate'); return;
     case 'wipe':
-      if (!confirm('Cancellare tutti i dati di Echos su questo dispositivo? Dovrai rifare l\'accesso.')) return;
+      if (!confirm('Cancellare tutti i dati di Echos su questo dispositivo, compresi i brani importati sul telefono? Dovrai rifare l\'accesso. Non si può annullare.')) return;
       Google.logout(); Object.keys(localStorage).filter(k => k.startsWith('onda.')).forEach(k => localStorage.removeItem(k));
+      try { (await LocalDB.open()).close(); indexedDB.deleteDatabase('echos-local'); } catch { }
       location.hash = '#/home'; location.reload(); return;
     case 'update':
       toast('Controllo aggiornamenti…');
@@ -1312,8 +1604,12 @@ if ('mediaSession' in navigator) {
   try { ms.setActionHandler('seekto', d => Player.engine?.seek(d.seekTime)); } catch { }
 }
 window.addEventListener('hashchange', render);
+window.addEventListener('offline', () => toast('Sei offline: puoi ascoltare i brani salvati sul telefono', 3500));
+window.addEventListener('online', () => { toast('Di nuovo online ✓', 1500); Data.reset(); });
 window.addEventListener('resize', placeYt);
 setInterval(() => Player.engine && Player.sync(), 500);
+
+if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data };   // solo per i test in locale
 
 /* ============================================================ BOOT */
 (async () => {
