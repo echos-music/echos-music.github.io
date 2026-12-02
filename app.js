@@ -563,6 +563,33 @@ const SpotifyEmbed = {
   state() { return { pos: this.data.position / 1000, dur: this.data.duration / 1000, paused: this.data.isPaused }; },
 };
 
+/* ============================================================ MEDIA SESSION KEEPER
+   L'audio vero suona dentro l'iframe di YouTube/Spotify, quindi Android mostrerebbe
+   la notifica di YouTube (o niente). Un <audio> silenzioso nella pagina principale fa sì
+   che la notifica e il widget della schermata di blocco siano quelli di Echos
+   (copertina, titolo, artista, ⏮ ⏯ ⏭) e aiuta a tenere viva la riproduzione in background. */
+const Keeper = {
+  el: null,
+  make() {
+    // 10 s di WAV mono 8 kHz quasi silenzioso (ampiezza ±1, impercettibile)
+    const rate = 8000, n = rate * 10, buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+    const w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true);
+    d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true);
+    d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) d.setInt16(44 + i * 2, i % 2 ? 1 : -1, true);
+    const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+    a.loop = true; a.preload = 'auto'; a.setAttribute('playsinline', '');
+    return a;
+  },
+  sync(paused) {
+    if (!('mediaSession' in navigator)) return;
+    this.el ||= this.make();
+    if (!paused && this.el.paused) this.el.play().catch(() => { });
+    else if (paused && !this.el.paused) this.el.pause();
+  },
+};
+
 /* ============================================================ PLAYER */
 const Player = {
   queue: [], index: -1, engine: null, shuffle: store.get('shuffle', false), repeat: store.get('repeat', false), from: '', volume: store.get('volume', .8),
@@ -640,6 +667,7 @@ const Player = {
       r.classList.toggle('playing', on); r.classList.toggle('paused', on && s.paused);
       const n = r.querySelector('.n'); if (n) n.innerHTML = on ? '<span class="eq"><i></i><i></i><i></i></span>' : n.dataset.n;
     });
+    Keeper.sync(s.paused);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = s.paused ? 'paused' : 'playing';
       try { if (dur) navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(s.pos, dur), playbackRate: 1 }); } catch { }
@@ -658,7 +686,7 @@ async function updateNowPlaying(t) {
   $('#npFrom').textContent = Player.from || SRC[t.source].name;
   document.title = `${t.title} · ${t.artist} — Echos Music`;
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: t.image ? [{ src: t.image, sizes: '512x512' }] : [] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: t.image ? [{ src: t.image, sizes: '512x512' }] : [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
   }
   const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
   $('#npOpen').hidden = !open; if (open) $('#npOpen').href = open;
@@ -1277,8 +1305,8 @@ document.addEventListener('keydown', e => {
 });
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler('play', () => Player.engine?.play());
-  ms.setActionHandler('pause', () => Player.engine?.pause());
+  ms.setActionHandler('play', () => { Player.engine ? Player.engine.play() : Player.toggle(); setTimeout(() => Player.sync(), 150); });
+  ms.setActionHandler('pause', () => { Player.engine?.pause(); setTimeout(() => Player.sync(), 150); });
   ms.setActionHandler('nexttrack', () => Player.next());
   ms.setActionHandler('previoustrack', () => Player.prev());
   try { ms.setActionHandler('seekto', d => Player.engine?.seek(d.seekTime)); } catch { }
