@@ -1,5 +1,5 @@
 // Cache the app shell so Echos opens instantly (and offline) once installed.
-const CACHE = 'echos-v10';
+const CACHE = 'echos-v11';
 const IMG = 'echos-img';   // copertine di YouTube/Spotify/Google: restano anche offline
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'favicon.png', 'icon-192.png', 'icon-512.png', 'logo-wide.png', 'manifest.webmanifest'];
 const IMG_HOSTS = /(^|\.)(ytimg\.com|ggpht\.com|googleusercontent\.com|scdn\.co|spotifycdn\.com)$/;

@@ -82,6 +82,7 @@ const ICON = {
   link: ic('M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'),
   vol: ic('M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z'),
   mute: ic('M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z'),
+  share: ic('M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z'),
   more: ic('M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'),
   add: ic('M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'),
   upload: ic('M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z'),
@@ -975,6 +976,81 @@ function trackRows(tracks, from, ctx = '') {
     </div>`).join('')}</div>`;
 }
 
+/* ============================================================ CONDIVISIONE
+   Link Echos: #/s/t/<videoId>/<dati> per un brano, #/s/p/<dati> per una playlist creata in Echos.
+   I dati (titolo, artista…) sono JSON in base64url dentro il link: nessun server. */
+const SITE = 'https://echos-music.github.io/';
+const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+const ytThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+const Share = {
+  // Cosa condividere per un brano: { title, text, url } oppure null
+  track(t) {
+    if (t.ytId) return {
+      title: `${t.title} · ${t.artist}`,
+      text: `🎵 “${t.title}” di ${t.artist} — ascoltalo su Echos Music\n(YouTube Music: https://music.youtube.com/watch?v=${t.ytId})`,
+      url: `${SITE}#/s/t/${t.ytId}/${b64e({ t: t.title, a: t.artist, d: t.duration || 0, k: t.kind === 'podcast' ? 'p' : 'm' })}`,
+    };
+    if (t.spId) return { title: `${t.title} · ${t.artist}`, text: `🎵 “${t.title}” di ${t.artist}`, url: `https://open.spotify.com/track/${t.spId}` };
+    // brani del telefono (o demo): si condividono solo titolo e artista, mai il file
+    return { title: t.title, text: `🎵 Sto ascoltando “${t.title}” di ${t.artist} su Echos Music` };
+  },
+  async playlist(source, id) {
+    if (source === 'echos') {
+      const p = MyLists.get(id); if (!p) return null;
+      const items = p.items.filter(x => x.ytId).slice(0, 150);
+      if (!items.length) { toast('Si possono condividere solo i brani di YouTube Music: quelli del telefono restano tuoi'); return null; }
+      const skipped = p.items.length - items.length;
+      if (skipped) toast(`${skipped} ${skipped === 1 ? 'brano del telefono non viene condiviso' : 'brani del telefono non vengono condivisi'}`, 3000);
+      return { title: p.name, text: `🎧 Playlist “${p.name}” (${items.length} brani) — ascoltala su Echos Music`, url: `${SITE}#/s/p/${b64e({ n: p.name, i: items.map(x => [x.ytId, x.title, x.artist, x.duration || 0, x.kind === 'podcast' ? 1 : 0]) })}` };
+    }
+    const p = (await Data.playlists()).find(x => x.source === source && x.id === id);
+    if (!p || p.liked || source === 'local' || source === 'demo') return null;
+    if (p.link) return { title: p.name, text: `🎧 ${p.name}`, url: `https://open.spotify.com/${p.link.kind}/${p.link.sid}` };
+    if (source === 'spotify') return { title: p.name, text: `🎧 Playlist “${p.name}”`, url: `https://open.spotify.com/playlist/${id}` };
+    if (source === 'youtube') return { title: p.name, text: `🎧 Playlist “${p.name}” su YouTube Music`, url: `https://music.youtube.com/playlist?list=${id}` };
+    return null;
+  },
+  async send(d) {
+    if (!d) return;
+    if (navigator.share) {
+      try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const txt = d.url ? `${d.text}\n${d.url}` : d.text;
+    try { await navigator.clipboard.writeText(txt); toast('Link copiato: incollalo dove vuoi ✓'); }
+    catch { prompt('Copia questo link:', d.url || d.text); }
+  },
+  // Apre un link condiviso
+  parse(kind, a, b) {
+    try {
+      if (kind === 't') {
+        const m = b64d(b || '');
+        return { kind: 't', tracks: [{ id: 'yt:' + a, source: m.k === 'p' ? 'podcast' : 'ytmusic', kind: m.k === 'p' ? 'podcast' : 'music', ytId: a, title: m.t || 'Brano', artist: m.a || '', duration: m.d || 0, image: ytThumb(a) }] };
+      }
+      if (kind === 'p') {
+        const m = b64d(a || '');
+        return { kind: 'p', name: m.n || 'Playlist condivisa', tracks: (m.i || []).map(([y, t, ar, d, pod]) => ({ id: 'yt:' + y, source: pod ? 'podcast' : 'ytmusic', kind: pod ? 'podcast' : 'music', ytId: y, title: t, artist: ar, duration: d, image: ytThumb(y) })) };
+      }
+    } catch (e) { console.warn(e); }
+    return null;
+  },
+};
+
+async function viewShared(kind, a, b) {
+  const s = Share.parse(kind, a, b);
+  if (!s || !s.tracks.length) { view().innerHTML = '<div class="empty"><h3>Link non valido</h3>Il link condiviso sembra incompleto.</div>'; return; }
+  const one = s.kind === 't', t0 = s.tracks[0];
+  const name = one ? t0.title : s.name;
+  view().innerHTML = `
+    <div class="hero">${thumb(one ? t0 : { ...t0, title: name })}<div><div class="kicker">${one ? 'Brano' : 'Playlist'} condivis${one ? 'o' : 'a'} · <span class="src-badge" data-src="ytmusic">YouTube Music</span></div><h1>${esc(name)}</h1><p>${one ? esc(t0.artist) : `${s.tracks.length} ${s.tracks.length === 1 ? 'brano' : 'brani'}`}</p></div></div>
+    <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button>
+      ${one ? '' : `<button class="btn tonal sm" data-act="shared-save">${ICON.add} Salva nelle mie playlist</button>`}</div>
+    <div id="pltracks">${trackRows(s.tracks, one ? 'Condiviso con te' : name)}</div>`;
+  viewShared.last = s;
+  Player.sync();
+}
+
 /* Menu di un brano: aggiungi a playlist, togli, elimina dal telefono */
 function sheet(html) {
   let d = $('#sheet');
@@ -992,6 +1068,8 @@ function trackMenu(i) {
   const lists = MyLists.all();
   sheet(`
     <div class="sheet-head">${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>
+    <button class="sheet-item" data-act="share-track" data-i="${i}">${ICON.share}<span>Condividi</span></button>
+    <div class="sheet-sep"></div>
     <div class="sheet-title">Aggiungi a una playlist</div>
     <button class="sheet-item" data-act="pl-new-add" data-i="${i}">${ICON.add}<span>Nuova playlist…</span></button>
     ${lists.map(p => `<button class="sheet-item" data-act="pl-add" data-pl="${esc(p.id)}" data-i="${i}">${ICON.queue}<span>${esc(p.name)}</span><small>${p.items.length}</small></button>`).join('')}
@@ -1142,8 +1220,9 @@ async function viewPlaylist(source, id) {
   const p = pls.find(x => x.source === source && x.id === id) || { id, source, name: 'Playlist', owner: '' };
   if (p.link) return viewSpotifyLink(p);
   const img = plThumb(p);
-  const extra = source === 'local' ? `<button class="btn tonal sm" data-act="local-import">${ICON.upload} Importa brani</button>`
-    : source === 'echos' ? `<button class="btn tonal sm" data-act="pl-rename" data-pl="${esc(id)}">Rinomina</button><button class="btn ghost sm" data-act="pl-delete" data-pl="${esc(id)}">${ICON.trash} Elimina</button>` : '';
+  const canShare = !p.liked && source !== 'local' && source !== 'demo';
+  const extra = (canShare ? `<button class="ic" data-act="share-pl" data-src="${source}" data-pl="${esc(id)}" title="Condividi playlist">${ICON.share}</button>` : '') + (source === 'local' ? `<button class="btn tonal sm" data-act="local-import">${ICON.upload} Importa brani</button>`
+    : source === 'echos' ? `<button class="btn tonal sm" data-act="pl-rename" data-pl="${esc(id)}">Rinomina</button><button class="btn ghost sm" data-act="pl-delete" data-pl="${esc(id)}">${ICON.trash} Elimina</button>` : '');
   view().innerHTML = `
     <div class="hero">${img}<div><div class="kicker">Playlist · <span class="src-badge" data-src="${source}">${SRC[source].name}</span></div><h1>${esc(p.name)}</h1><p>${esc(p.desc || p.owner || '')}</p></div></div>
     <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Riproduci in ordine casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button>${extra}</div>
@@ -1381,7 +1460,7 @@ function render() {
   document.body.dataset.page = route;
   $$('[data-route]').forEach(el => el.classList.toggle('active', el.dataset.route === route || (route === 'pl' && el.dataset.route === 'library')));
   const sub = route === 'settings' && a ? a : null;
-  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche' }[route] ?? 'Home';
+  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche', s: 'Condiviso' }[route] ?? 'Home';
   const back = $('#backBtn'); back.hidden = !(sub || route === 'pl');
   back.href = sub ? '#/settings' : '#/library';
   $('#main').scrollTop = 0;
@@ -1391,6 +1470,7 @@ function render() {
   if (route === 'settings') return viewSettings(sub);
   if (route === 'stats') return viewStats();
   if (route === 'pl') return viewPlaylist(a, decodeURIComponent(b || ''));
+  if (route === 's') return viewShared(a, b, (location.hash.split('/')[4] || ''));
   return viewHome();
 }
 async function renderSide() {
@@ -1449,6 +1529,13 @@ document.addEventListener('click', async e => {
   if (t.dataset.genre) { $('#q').value = t.dataset.genre; return runSearch(t.dataset.genre); }
   switch (t.dataset.act) {
     case 'sheet-close': $('#sheet')?.close(); return;
+    case 'share-track': { const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close(); return tr && Share.send(Share.track(tr)); }
+    case 'share-pl': return Share.send(await Share.playlist(t.dataset.src, t.dataset.pl));
+    case 'shared-save': {
+      const s = viewShared.last; if (!s) return;
+      const p = MyLists.create(s.name); s.tracks.forEach(x => MyLists.add(p.id, x));
+      toast(`“${s.name}” salvata nelle tue playlist ✓`); location.hash = `#/pl/echos/${p.id}`; return;
+    }
     case 'local-import': return Local.pick();
     case 'pl-new': {
       const name = await askName('Nuova playlist'); if (!name) return;
@@ -1554,7 +1641,8 @@ $('#btnQueue').onclick = $('#npQueue').onclick = () => { renderQueue(); $('#queu
 $('#queueClose').onclick = () => $('#queueDrawer').classList.remove('open');
 $('#ytMin').onclick = () => $('#ytHost').classList.toggle('min');
 $('#avatarBtn').onclick = () => location.hash = '#/settings';
-$('#npQueueB').onclick = () => { renderQueue(); $('#queueDrawer').classList.toggle('open'); };
+$('#npShare').onclick = () => Player.current && Share.send(Share.track(Player.current));
+$('#npQueueB').onclick =() => { renderQueue(); $('#queueDrawer').classList.toggle('open'); };
 let volBeforeMute = null;
 $('#npMute').onclick = () => {
   if (Player.volume > 0) { volBeforeMute = Player.volume; Player.setVolume(0); }
@@ -1609,7 +1697,7 @@ window.addEventListener('online', () => { toast('Di nuovo online ✓', 1500); Da
 window.addEventListener('resize', placeYt);
 setInterval(() => Player.engine && Player.sync(), 500);
 
-if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data };   // solo per i test in locale
+if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data, Share };   // solo per i test in locale
 
 /* ============================================================ BOOT */
 (async () => {
