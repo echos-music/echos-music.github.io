@@ -160,6 +160,7 @@ h2.section small { font-family: "Manrope", sans-serif; font-size: 12px; letter-s
 [data-src="youtube"] { --c: var(--youtube); }
 [data-src="ytmusic"] { --c: var(--ytmusic); }
 [data-src="amazon"] { --c: var(--amazon); }
+[data-src="podcast"] { --c: #f59e0b; }
 [data-src="demo"] { --c: #b4a7ff; }
 
 /* Track list */

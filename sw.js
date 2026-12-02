@@ -1,5 +1,5 @@
 // Cache the app shell so Echos opens instantly (and offline) once installed.
-const CACHE = 'echos-v3';
+const CACHE = 'echos-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'favicon.png', 'icon-192.png', 'logo-wide.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {

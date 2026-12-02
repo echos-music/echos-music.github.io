@@ -34,6 +34,7 @@ const SRC = {
   spotify: { name: 'Spotify', color: '#1ed760' },
   ytmusic: { name: 'YouTube Music', color: '#ff0055' },
   youtube: { name: 'YouTube', color: '#ff3b30' },
+  podcast: { name: 'Podcast', color: '#f59e0b' },
   amazon: { name: 'Amazon Music', color: '#25d1da' },
   demo: { name: 'Demo', color: '#a78bfa' },
 };
@@ -279,30 +280,58 @@ const Google = {
     const source = extra.source || (sn.categoryId === '10' ? 'ytmusic' : 'youtube');
     return { id: 'yt:' + vid, source, title, artist, image: (th.maxres || th.high || th.medium || th.default)?.url, duration: extra.duration || 0, ytId: vid };
   },
-  async withDurations(tracks) {
-    const ids = tracks.filter(t => !t.duration).map(t => t.ytId);
+  // Solo musica e podcast: tutto il resto (tutorial, vlog, palestra…) viene scartato.
+  PODCAST_RE: /podcast|episodio|episode|\bep\.?\s?\d|puntata|intervista|interview|talk ?show/i,
+  classify(sn = {}, durSec = 0) {
+    if (sn.categoryId === '10' || / - Topic$/.test(sn.channelTitle || '')) return 'music';
+    const text = [sn.title, sn.channelTitle, ...(sn.tags || [])].join(' ');
+    if (this.PODCAST_RE.test(text)) return 'podcast';
+    return null;
+  },
+  applyKind(t, kind) { t.kind = kind; t.source = kind === 'music' ? 'ytmusic' : 'podcast'; return t; },
+  // Aggiunge durata e tipo (musica/podcast) a ogni brano; con keepAll non filtra.
+  async withDurations(tracks, keepAll = false) {
+    const ids = tracks.map(t => t.ytId);
     for (let i = 0; i < ids.length; i += 50) {
       try {
         const d = await this.api(`videos?part=contentDetails,snippet&id=${ids.slice(i, i + 50).join(',')}`);
         for (const v of d.items) {
           const t = tracks.find(x => x.ytId === v.id);
-          if (t) { t.duration = this.isoDur(v.contentDetails.duration); if (v.snippet.categoryId === '10' && t.source === 'youtube') t.source = 'ytmusic'; }
+          if (!t) continue;
+          t.duration = this.isoDur(v.contentDetails.duration);
+          this.applyKind(t, keepAll ? 'podcast' : this.classify(v.snippet, t.duration));
         }
       } catch { }
     }
-    return tracks;
+    return keepAll ? tracks : tracks.filter(t => t.kind);
   },
+  _pt: new Map(),
   async playlists() {
-    const d = await this.api('playlists?part=snippet,contentDetails&mine=true&maxResults=50');
-    return d.items.map(p => ({ id: p.id, source: 'youtube', name: this.decode(p.snippet.title), image: (p.snippet.thumbnails.high || p.snippet.thumbnails.medium || p.snippet.thumbnails.default)?.url, owner: p.snippet.channelTitle, count: p.contentDetails.itemCount }));
+    const d = await this.api('playlists?part=snippet,contentDetails,status&mine=true&maxResults=50');
+    const all = d.items.map(p => ({ id: p.id, source: 'youtube', name: this.decode(p.snippet.title), image: (p.snippet.thumbnails.high || p.snippet.thumbnails.medium || p.snippet.thumbnails.default)?.url, owner: p.snippet.channelTitle, count: p.contentDetails.itemCount, podcast: p.status?.podcastStatus === 'enabled' }));
+    // Nasconde le playlist che non contengono né musica né podcast
+    const checked = await Promise.all(all.map(async p => {
+      const tracks = await this.playlistTracks(p.id, p.podcast).catch(() => []);
+      if (!tracks.length) return null;
+      p.count = tracks.length;
+      return p;
+    }));
+    return checked.filter(Boolean);
   },
-  async playlistTracks(id) {
+  playlistTracks(id, podcast = false) {
+    if (!this._pt.has(id)) this._pt.set(id, this._loadTracks(id, podcast).catch(e => { this._pt.delete(id); throw e; }));
+    return this._pt.get(id);
+  },
+  async _loadTracks(id, podcast) {
     if (id === 'liked') {
       const d = await this.api('videos?part=snippet,contentDetails&myRating=like&maxResults=50');
-      return d.items.map(v => this.norm(v.id, v.snippet, { duration: this.isoDur(v.contentDetails.duration) })).filter(Boolean);
+      return d.items.map(v => {
+        const t = this.norm(v.id, v.snippet, { duration: this.isoDur(v.contentDetails.duration) });
+        return t && this.applyKind(t, this.classify(v.snippet));
+      }).filter(t => t && t.kind);
     }
     const d = await this.api(`playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=${id}`);
-    return this.withDurations(d.items.map(i => this.norm(i.contentDetails.videoId, i.snippet)).filter(Boolean));
+    return this.withDurations(d.items.map(i => this.norm(i.contentDetails.videoId, i.snippet)).filter(Boolean), podcast);
   },
   // Same song, but a version the owner allows to play inside other apps (often the "Topic" audio track).
   async findEmbeddable(t) {
@@ -312,8 +341,14 @@ const Google = {
     return (topic || items[0])?.id.videoId || null;
   },
   async search(q, musicOnly = true) {
-    const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&maxResults=20${musicOnly ? '&videoCategoryId=10' : ''}&q=${encodeURIComponent(q)}`);
-    return this.withDurations(d.items.map(i => this.norm(i.id.videoId, i.snippet, { source: musicOnly ? 'ytmusic' : 'youtube' })).filter(Boolean));
+    if (musicOnly) {
+      const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&maxResults=20&videoCategoryId=10&q=${encodeURIComponent(q)}`);
+      return this.withDurations(d.items.map(i => this.norm(i.id.videoId, i.snippet)).filter(Boolean));
+    }
+    // Podcast: cerca episodi lunghi e tiene solo quelli riconosciuti come podcast
+    const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&videoDuration=long&maxResults=25&q=${encodeURIComponent(q + ' podcast')}`);
+    const tracks = await this.withDurations(d.items.map(i => this.norm(i.id.videoId, i.snippet)).filter(Boolean));
+    return tracks.filter(t => t.kind === 'podcast');
   },
 };
 
@@ -492,7 +527,7 @@ const Player = {
 
   async engineFor(t) {
     if (t.source === 'demo') return DemoEngine;
-    if (t.source === 'youtube' || t.source === 'ytmusic') return YTEngine;
+    if (t.source === 'youtube' || t.source === 'ytmusic' || t.source === 'podcast') return YTEngine;
     if (t.source === 'spotify') {
       const me = await Spotify.me().catch(() => null);
       if (me?.product === 'premium') {
@@ -588,7 +623,7 @@ async function updateNowPlaying(t) {
 /* ============================================================ DATA CACHE */
 const Data = {
   cache: new Map(),
-  reset() { this.cache.clear(); },
+  reset() { this.cache.clear(); Google._pt.clear(); },
   async get(key, fn) {
     if (this.cache.has(key)) return this.cache.get(key);
     const p = fn().catch(e => { this.cache.delete(key); throw e; });
@@ -601,7 +636,7 @@ const Data = {
       out.push(...await this.get('sp.pl', () => Spotify.playlists()).catch(() => []));
     }
     if (Google.connected) {
-      out.push({ id: 'liked', source: 'youtube', name: 'Mi piace su YouTube', owner: 'YouTube', image: null, liked: true });
+      out.push({ id: 'liked', source: 'youtube', name: 'Mi piace su YouTube Music', owner: 'YouTube Music', image: null, liked: true });
       out.push(...await this.get('g.pl', () => Google.playlists()).catch(() => []));
     }
     out.push(...SpotifyLinks.asPlaylists());
@@ -664,7 +699,7 @@ async function viewHome() {
   }
   if (Google.connected) {
     sections.push(['Musica che ti piace', 'YouTube Music', Data.tracksOf('youtube', 'liked').then(t => t.filter(x => x.source === 'ytmusic'))]);
-    sections.push(['Video che ti piacciono', 'YouTube', Data.tracksOf('youtube', 'liked').then(t => t.filter(x => x.source === 'youtube'))]);
+    sections.push(['Podcast', 'Solo audio', Data.tracksOf('youtube', 'liked').then(t => t.filter(x => x.kind === 'podcast'))]);
   }
   if (!anyConn) sections.push(['Scoperte per te', 'Demo · audio generato', Promise.resolve(DEMO.tracks)]);
   let html = '';
@@ -683,7 +718,7 @@ function viewSearch() {
   view().innerHTML = `
     <div class="search-box"><svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg>
       <input id="q" placeholder="Cosa vuoi ascoltare?" autocomplete="off" value="${esc(lastQuery)}"></div>
-    <div class="chips">${[['all', 'Tutti'], ['spotify', 'Spotify'], ['ytmusic', 'YouTube Music'], ['youtube', 'YouTube'], ['amazon', 'Amazon Music']].map(([k, n]) => `<button class="chip ${searchFilter === k ? 'on' : ''}" data-filter="${k}">${n}</button>`).join('')}</div>
+    <div class="chips">${[['all', 'Tutti'], ['spotify', 'Spotify'], ['ytmusic', 'YouTube Music'], ['youtube', 'Podcast'], ['amazon', 'Amazon Music']].map(([k, n]) => `<button class="chip ${searchFilter === k ? 'on' : ''}" data-filter="${k}">${n}</button>`).join('')}</div>
     <div id="results"></div>`;
   const q = $('#q');
   q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(q.value), 900); });
@@ -796,7 +831,7 @@ async function viewAccounts() {
       </div>
       <div class="svc-row" data-src="youtube">
         ${step(1, !!g)}<div class="svc-logo">${LOGOS.youtube}</div>
-        <div class="svc-txt"><b>YouTube</b><small>${g ? 'Collegato con Google' : 'Si collega con “Accedi con Google”'}</small></div>
+        <div class="svc-txt"><b>Podcast da YouTube</b><small>${g ? 'Solo audio · i video normali vengono nascosti' : 'Si collega con “Accedi con Google”'}</small></div>
         ${g ? '<span class="pill on">Collegato</span>' : `<button class="btn svc sm" data-act="g-in">${G_LOGO_SM} Collega</button>`}
       </div>
       <div class="svc-row sp-row" data-src="spotify">
