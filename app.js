@@ -60,6 +60,46 @@ function thumb(item, cls = '') {
 }
 const PLAY_SVG = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const PAUSE_SVG = '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+const ic = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+const ICON = {
+  chev: ic('M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z'),
+  sync: ic('M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z'),
+  playc: ic('M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z'),
+  palette: ic('M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z'),
+  eq: ic('M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z'),
+  queue: ic('M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z'),
+  cloud: ic('M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z'),
+  info: ic('M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z'),
+  heart: ic('M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'),
+  thumb: ic('M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z'),
+  spark: ic('M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z'),
+  mic: ic('M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z'),
+  logout: ic('M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z'),
+  refresh: ic('M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'),
+  close: ic('M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'),
+  link: ic('M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'),
+  vol: ic('M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z'),
+  mute: ic('M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z'),
+  shuffle: ic('M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z'),
+};
+
+/* ------------------------------------------------------------------ preferenze */
+const THEMES = {
+  rosa:  { name: 'Rosa',   primary: '#f0c4c7', on: '#44191d', c: '#6e3438', onc: '#ffdadb', sec: '#4e3c3e', ter: '#56552f' },
+  oliva: { name: 'Oliva',  primary: '#d9d79f', on: '#2f2f0c', c: '#56552f', onc: '#f4f1c6', sec: '#46443a', ter: '#6e3438' },
+  verde: { name: 'Neon',   primary: '#a9e48d', on: '#0f2a05', c: '#2f5a22', onc: '#c8f7b0', sec: '#37432f', ter: '#56552f' },
+  blu:   { name: 'Notte',  primary: '#b8c9f2', on: '#142449', c: '#34466e', onc: '#dbe2ff', sec: '#3d4150', ter: '#4d4f2f' },
+  viola: { name: 'Viola',  primary: '#d8c0f5', on: '#2e1747', c: '#533b70', onc: '#efdbff', sec: '#463e4f', ter: '#56552f' },
+};
+const PREF_DEFAULT = { theme: 'rosa', dyn: true, podcast: true, showMix: true, showQuick: true, showPodcast: true };
+const prefs = { ...PREF_DEFAULT, ...store.get('prefs', {}) };
+function setPref(k, v) { prefs[k] = v; store.set('prefs', prefs); if (k === 'theme') applyTheme(); }
+function applyTheme() {
+  const t = THEMES[prefs.theme] || THEMES.rosa, r = document.documentElement.style;
+  r.setProperty('--primary', t.primary); r.setProperty('--on-primary', t.on); r.setProperty('--primary-c', t.c);
+  r.setProperty('--on-primary-c', t.onc); r.setProperty('--secondary-c', t.sec); r.setProperty('--tertiary-c', t.ter);
+}
+applyTheme();
 
 async function dominantColor(item) {
   const fallback = () => { const h = hash(item?.title || 'x') % 360; return hslToRgb(h, .7, .5); };
@@ -285,7 +325,7 @@ const Google = {
   classify(sn = {}, durSec = 0) {
     if (sn.categoryId === '10' || / - Topic$/.test(sn.channelTitle || '')) return 'music';
     const text = [sn.title, sn.channelTitle, ...(sn.tags || [])].join(' ');
-    if (this.PODCAST_RE.test(text)) return 'podcast';
+    if (prefs.podcast && this.PODCAST_RE.test(text)) return 'podcast';
     return null;
   },
   applyKind(t, kind) { t.kind = kind; t.source = kind === 'music' ? 'ytmusic' : 'podcast'; return t; },
@@ -585,7 +625,10 @@ const Player = {
     }
     $('#miniProgress').style.width = f * 100 + '%';
     const icon = s.paused ? PLAY_SVG : PAUSE_SVG;
-    $('#btnPlay').innerHTML = icon; $('#npPlay').innerHTML = icon;
+    if ($('#btnPlay').dataset.p !== String(s.paused)) {
+      $('#btnPlay').dataset.p = String(s.paused);
+      $('#btnPlay').innerHTML = icon; $('#npPlay').innerHTML = icon + `<span>${s.paused ? 'Play' : 'Pausa'}</span>`;
+    }
     $('#np').classList.toggle('paused', s.paused);
     document.body.classList.toggle('is-paused', s.paused);
     $$('.tr').forEach(r => {
@@ -613,11 +656,15 @@ async function updateNowPlaying(t) {
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: t.image ? [{ src: t.image, sizes: '512x512' }] : [] });
   }
+  const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
+  $('#npOpen').hidden = !open; if (open) $('#npOpen').href = open;
   renderQueue();
-  const pal = await artPalette(t);
   const root = document.documentElement.style;
-  root.setProperty('--dyn', pal[0].join(', '));
-  pal.forEach((c, i) => root.setProperty(`--a${i + 1}`, `rgb(${c.join(',')})`));
+  if (!prefs.dyn) { root.setProperty('--np-tint', '60, 30, 34'); return; }
+  const c = await dominantColor(t);
+  // colore scuro e smorzato preso dalla copertina, per lo sfondo della schermata
+  const m = Math.max(...c) || 1, k = 110 / m;
+  root.setProperty('--np-tint', c.map(v => Math.round(v * k * .8 + 18)).join(', '));
 }
 
 /* ============================================================ DATA CACHE */
@@ -666,9 +713,13 @@ function trackRows(tracks, from) {
       <span class="d">${t.duration ? fmt(t.duration) : ''}</span>
     </div>`).join('')}</div>`;
 }
+// Copertina per "Brani che ti piacciono": gradiente del tema con cuore / pollice
+function plThumb(p) {
+  if (!p.liked) return thumb({ ...p, title: p.name });
+  return `<div class="thumb gen liked" style="background:linear-gradient(150deg, color-mix(in srgb, var(--primary-c) 60%, #fff 6%), color-mix(in srgb, var(--primary) 75%, var(--primary-c)))">${p.source === 'spotify' ? ICON.heart : ICON.thumb}</div>`;
+}
 function plCard(p) {
-  const img = p.liked ? `<div class="thumb gen" style="background:linear-gradient(135deg,${p.source === 'spotify' ? '#4c1d95,#8b5cf6' : '#7f1d1d,#ef4444'})">♥</div>` : thumb({ ...p, title: p.name });
-  return `<a class="card" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${img}<b>${esc(p.name)}</b><small><span class="src-badge" data-src="${p.source}">${SRC[p.source].name}</span> ${esc(p.desc || p.owner || '')}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`;
+  return `<a class="card" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<b>${esc(p.name)}</b><small><span class="src-badge" data-src="${p.source}">${SRC[p.source].name}</span> ${esc(p.desc || p.owner || '')}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`;
 }
 function trackCards(tracks, from) {
   const key = 'row' + Math.random().toString(36).slice(2);
@@ -680,34 +731,53 @@ const skeletonRow = () => `<div class="row">${'<div class="card"><div class="thu
 
 function greeting() { const h = new Date().getHours(); return h < 6 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
 
+let homeFilter = 'all', mixTracks = [];
 async function viewHome() {
   const anyConn = Spotify.connected || Google.connected;
   const v = view();
+  const date = new Date().toLocaleDateString('it-IT', { weekday: 'long', month: 'long', day: 'numeric' });
+  const filters = [['all', 'Tutto'], ['music', 'Musica'], ...(prefs.podcast ? [['podcast', 'Podcast']] : []), ['playlist', 'Playlist']];
+  if (!filters.some(f => f[0] === homeFilter)) homeFilter = 'all';
+  const show = k => homeFilter === 'all' || homeFilter === k;
   v.innerHTML = `
-    ${anyConn ? '' : `<div class="banner"><div><b>Collega i tuoi servizi musicali</b><p>Un solo accesso con Google per YouTube e YouTube Music. Intanto prova la modalità demo.</p></div><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`}
-    ${Google.expired ? `<div class="banner"><div><b>Sessione YouTube scaduta</b><p>Google richiede un click ogni ora per rinnovare l'accesso dal browser.</p></div><button class="btn" data-act="g-renew">Rinnova</button></div>` : ''}
-    <h2 class="section">Accesso rapido</h2>
-    <div class="quick" id="quick"><div class="qtile skeleton" style="height:64px"></div></div>
+    <div class="chips">${filters.map(([k, n]) => `<button class="chip ${homeFilter === k ? 'on' : ''}" data-home="${k}">${n}</button>`).join('')}</div>
+    <div class="hello"><h2>${greeting()}</h2><small>${esc(date)}</small></div>
+    ${anyConn ? '' : `<div class="banner" style="margin-top:18px"><div><b>Collega la tua musica</b><p>Un solo accesso con Google per YouTube Music. Intanto puoi provare la modalità demo.</p></div><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`}
+    ${Google.expired ? `<div class="banner" style="margin-top:18px"><div><b>Sessione scaduta</b><p>Google chiede un click ogni ora per rinnovare l'accesso.</p></div><button class="btn" data-act="g-renew">Rinnova</button></div>` : ''}
+    ${prefs.showMix && show('music') ? `<div class="mix" id="mix"><div class="mix-bg" id="mixBg"></div>
+      <span class="tag">${ICON.spark} Fatto per te</span>
+      <h3>Mix infinito</h3>
+      <p>Una selezione dei brani che ti piacciono, in ordine sempre diverso.</p>
+      <button class="btn" data-act="mix">${PLAY_SVG} Riproduci</button></div>` : ''}
+    ${prefs.showQuick && (show('playlist') || show('music')) ? `<div class="block"><h2 class="section">Accesso rapido</h2><div class="quick row" id="quick">${'<div class="qtile skeleton" style="height:230px"></div>'.repeat(3)}</div></div>` : ''}
     <div id="rows">${skeletonRow()}</div>`;
   const pls = await Data.playlists();
-  $('#quick').innerHTML = pls.slice(0, 8).map(p => `<a class="qtile" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${p.liked ? `<div class="thumb gen" style="background:linear-gradient(135deg,${p.source === 'spotify' ? '#4c1d95,#8b5cf6' : '#7f1d1d,#ef4444'})">♥</div>` : thumb({ ...p, title: p.name })}<span>${esc(p.name)}</span><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`).join('');
+  if ($('#quick')) $('#quick').innerHTML = pls.slice(0, 10).map(p => `<a class="qtile" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<b>${esc(p.name)}</b><small>${p.liked ? 'La tua raccolta' : esc(p.owner || SRC[p.source].name)}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`).join('');
 
   const sections = [];
-  if (Spotify.connected) {
+  if (Spotify.connected && show('music')) {
     sections.push(['Ascoltati di recente', 'Spotify', Data.get('sp.recent', () => Spotify.recent())]);
     sections.push(['I tuoi preferiti del mese', 'Spotify', Data.get('sp.top', () => Spotify.top())]);
   }
-  if (Google.connected) {
-    sections.push(['Musica che ti piace', 'YouTube Music', Data.tracksOf('youtube', 'liked').then(t => t.filter(x => x.source === 'ytmusic'))]);
-    sections.push(['Podcast', 'Solo audio', Data.tracksOf('youtube', 'liked').then(t => t.filter(x => x.kind === 'podcast'))]);
-  }
-  if (!anyConn) sections.push(['Scoperte per te', 'Demo · audio generato', Promise.resolve(DEMO.tracks)]);
+  const liked = Google.connected ? Data.tracksOf('youtube', 'liked').catch(() => []) : Promise.resolve([]);
+  if (Google.connected && show('music')) sections.push(['Musica che ti piace', 'YouTube Music', liked.then(t => t.filter(x => x.source === 'ytmusic'))]);
+  if (Google.connected && prefs.podcast && prefs.showPodcast && show('podcast')) sections.push(['Podcast', 'Solo audio', liked.then(t => t.filter(x => x.kind === 'podcast'))]);
+  if (!anyConn && show('music')) sections.push(['Scoperte per te', 'Demo', Promise.resolve(DEMO.tracks)]);
+
+  // Mix: brani che ti piacciono (o demo), copertina del primo come sfondo
+  mixTracks = (await liked).filter(x => x.source === 'ytmusic');
+  if (!mixTracks.length && Spotify.connected) mixTracks = await Data.get('sp.top', () => Spotify.top()).catch(() => []);
+  if (!mixTracks.length && !anyConn) mixTracks = DEMO.tracks;
+  const cover = mixTracks.find(t => t.image);
+  if (cover && $('#mixBg')) $('#mixBg').style.backgroundImage = `url('${cover.image}')`;
+
   let html = '';
   for (const [title, sub, p] of sections) {
     const tracks = await p.catch(() => []);
-    if (tracks.length) html += `<h2 class="section">${title}<small>${sub}</small></h2>${trackCards(tracks, title)}`;
+    if (tracks.length) html += `<div class="block"><h2 class="section">${title}<small>${sub}</small></h2>${trackCards(tracks, title)}</div>`;
   }
-  html += `<h2 class="section">Le tue playlist<small>${pls.length}</small></h2><div class="row">${pls.map(plCard).join('')}</div>`;
+  if (show('playlist')) html += `<div class="block"><h2 class="section">Le tue playlist<small>${pls.length}</small></h2><div class="row">${pls.map(plCard).join('')}</div></div>`;
+  if (homeFilter === 'podcast' && !html) html = `<div class="empty"><h3>Nessun podcast</h3>Metti "Mi piace" a un episodio su YouTube oppure cercalo in Cerca → Podcast.</div>`;
   if ($('#rows')) $('#rows').innerHTML = html;
   Player.sync();
 }
@@ -762,22 +832,22 @@ async function runSearch(q) {
 
 let libFilter = 'all';
 async function viewLibrary() {
-  view().innerHTML = `<h2 class="section" style="margin-top:8px">La tua libreria</h2>
-    <div class="chips">${[['all', 'Tutto'], ['spotify', 'Spotify'], ['youtube', 'YouTube'], ['demo', 'Demo']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
+  view().innerHTML = `
+    <div class="chips">${[['all', 'Tutto'], ['youtube', 'YouTube Music'], ['spotify', 'Spotify'], ['demo', 'Demo']].map(([k, n]) => `<button class="chip ${libFilter === k ? 'on' : ''}" data-lib="${k}">${n}</button>`).join('')}</div>
     <div id="lib">${skeletonRow()}</div>`;
   const pls = (await Data.playlists()).filter(p => libFilter === 'all' || p.source === libFilter);
   if (!$('#lib')) return;
-  $('#lib').innerHTML = pls.length ? `<div class="genres" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">${pls.map(plCard).join('')}</div>` : '<div class="empty"><h3>Niente qui</h3>Collega un account per vedere le tue playlist.</div>';
+  $('#lib').innerHTML = pls.length ? `<div class="grid">${pls.map(plCard).join('')}</div>` : '<div class="empty"><h3>Niente qui</h3>Collega un account per vedere le tue playlist.</div>';
 }
 
 async function viewPlaylist(source, id) {
   const pls = await Data.playlists();
   const p = pls.find(x => x.source === source && x.id === id) || { id, source, name: 'Playlist', owner: '' };
   if (p.link) return viewSpotifyLink(p);
-  const img = p.liked ? `<div class="thumb gen" style="background:linear-gradient(135deg,${source === 'spotify' ? '#4c1d95,#8b5cf6' : '#7f1d1d,#ef4444'});font-size:80px">♥</div>` : thumb({ ...p, title: p.name });
+  const img = plThumb(p);
   view().innerHTML = `
     <div class="hero">${img}<div><div class="kicker">Playlist · <span class="src-badge" data-src="${source}">${SRC[source].name}</span></div><h1>${esc(p.name)}</h1><p>${esc(p.desc || p.owner || '')}</p></div></div>
-    <div class="actions"><button class="play-btn xl" data-act="play-all" style="background:${SRC[source].color}">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Riproduci in ordine casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button></div>
+    <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Riproduci in ordine casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button></div>
     <div id="pltracks">${'<div class="skeleton" style="height:56px;margin:6px 0"></div>'.repeat(6)}</div>`;
   try {
     const tracks = await Data.tracksOf(source, id);
@@ -803,80 +873,154 @@ function viewSpotifyLink(p) {
     <iframe class="sp-page-embed" style="height:${tall ? 560 : 152}px" src="https://open.spotify.com/embed/${l.kind}/${l.sid}?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
 }
 
-async function viewAccounts() {
+/* ============================================================ IMPOSTAZIONI */
+const setItem = ({ href, act, icon, tone = 'mauve', title, sub = '', right }) => {
+  const inner = `<span class="set-ico ${tone}">${icon}</span><span class="set-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right ?? `<span class="chev">${ICON.chev}</span>`}`;
+  return href ? `<a class="set-item" href="${href}">${inner}</a>` : `<button class="set-item" ${act ? `data-act="${act}"` : ''}>${inner}</button>`;
+};
+const prefValue = k => k === 'shuffle' ? Player.shuffle : k === 'repeat' ? Player.repeat : prefs[k];
+const toggleItem = (key, icon, tone, title, sub) => setItem({ icon, tone, title, sub, right: `<span class="switch"><input type="checkbox" data-pref="${key}" ${prefValue(key) ? 'checked' : ''}></span>`, act: '' }).replace('<button class="set-item" ', '<label class="set-item" ').replace(/<\/button>$/, '</label>');
+
+const SETTINGS_TITLES = { youtube: 'YouTube', spotify: 'Spotify', aspetto: 'Aspetto', audio: 'Audio', libreria: 'Libreria', dati: 'Dati e spazio', info: 'Informazioni' };
+const APP_VERSION = '6.0';
+
+async function viewSettings(sub) {
+  const v = view();
   const g = Google.connected ? await Google.me().catch(() => null) : null;
   const spLinks = SpotifyLinks.all();
-  const step = (n, done) => `<span class="step ${done ? 'done' : ''}">${done ? '✓' : n}</span>`;
-  view().innerHTML = `
-    <div class="g-hero">
-      ${g ? `
-        <div class="g-user">
-          ${g.image ? `<img src="${esc(g.image)}" alt="" referrerpolicy="no-referrer">` : `<div class="g-ph">${esc((g.name || 'G')[0])}</div>`}
-          <div><small>Accesso effettuato con Google</small><b>${esc(g.name || 'Account Google')}</b>${g.email ? `<span>${esc(g.email)}</span>` : ''}</div>
-        </div>
-        <div class="row-btns"><button class="btn ghost" data-act="g-renew">Rinnova sessione</button><button class="btn danger" data-act="g-out">Esci</button></div>` : `
-        <div>
-          <h1>Un solo accesso, tutta la tua musica</h1>
-          <p>Accedi con il tuo account Google: YouTube e YouTube Music si collegano subito, con le tue playlist e i brani che ti piacciono.</p>
-        </div>
-        <button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button>`}
-    </div>
 
-    <h2 class="section">I tuoi servizi</h2>
-    <div class="svc-list">
-      <div class="svc-row" data-src="ytmusic">
-        ${step(1, !!g)}<div class="svc-logo">${LOGOS.ytmusic}</div>
-        <div class="svc-txt"><b>YouTube Music</b><small>${g ? 'Collegato con Google' : 'Si collega con “Accedi con Google”'}</small></div>
-        ${g ? '<span class="pill on">Collegato</span>' : `<button class="btn svc sm" data-act="g-in">${G_LOGO_SM} Collega</button>`}
+  if (!sub) {
+    v.innerHTML = `
+      ${g ? `<a class="set-hero" href="#/settings/youtube">${g.image ? `<img src="${esc(g.image)}" alt="" referrerpolicy="no-referrer">` : `<span class="ph">${esc((g.name || 'G')[0])}</span>`}<div><b>${esc(g.name || 'Account Google')}</b><span>${esc(g.email || 'Accesso con Google')}</span></div><span class="chev">${ICON.chev}</span></a>`
+        : `<div class="set-hero"><span class="ph">♪</span><div><b>Non hai ancora fatto l'accesso</b><span>Accedi con Google per vedere le tue playlist</span></div></div><div style="margin:12px 0 0"><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`}
+      <div class="set-title">Account</div>
+      <div class="group">
+        ${setItem({ href: '#/settings/youtube', icon: ICON.sync, tone: 'mauve', title: 'YouTube e sincronizzazione', sub: g ? `Collegato come ${esc(g.name || g.email || '')}` : 'Non collegato · Accedi con Google' })}
+        ${setItem({ href: '#/settings/spotify', icon: ICON.playc, tone: 'mauve', title: 'Spotify', sub: spLinks.length ? `${spLinks.length} link salvati` : 'Collegamento account, link playlist' })}
       </div>
-      <div class="svc-row" data-src="youtube">
-        ${step(1, !!g)}<div class="svc-logo">${LOGOS.youtube}</div>
-        <div class="svc-txt"><b>Podcast da YouTube</b><small>${g ? 'Solo audio · i video normali vengono nascosti' : 'Si collega con “Accedi con Google”'}</small></div>
-        ${g ? '<span class="pill on">Collegato</span>' : `<button class="btn svc sm" data-act="g-in">${G_LOGO_SM} Collega</button>`}
+      <div class="set-title">Playback & UI</div>
+      <div class="group">
+        ${setItem({ href: '#/settings/aspetto', icon: ICON.palette, tone: 'olive', title: 'Aspetto e grafica', sub: `Tema ${THEMES[prefs.theme].name}, colori, copertine` })}
+        ${setItem({ href: '#/settings/audio', icon: ICON.eq, tone: 'wine', title: 'Audio e riproduzione', sub: 'Volume, casuale, ripeti, podcast' })}
+        ${setItem({ href: '#/settings/libreria', icon: ICON.queue, tone: 'mauve', title: 'Libreria e contenuti', sub: 'Layout della Home, playlist, Amazon Music' })}
       </div>
-      <div class="svc-row sp-row" data-src="spotify">
-        ${step(2, spLinks.length > 0)}<div class="svc-logo">${LOGOS.spotify}</div>
-        <div class="svc-txt"><b>Spotify</b><small>Incolla il link di una tua playlist, album o brano (in Spotify: <b>Condividi → Copia link</b>)</small></div>
-        <form class="sp-add" data-form="sp-add">
-          <input id="spLink" placeholder="https://open.spotify.com/playlist/…" autocomplete="off">
-          <button class="btn svc sm" type="submit">Aggiungi</button>
-        </form>
-        ${spLinks.length ? `<div class="sp-links">${spLinks.map(l => `<div class="sp-link"><a href="#/pl/spotify/${encodeURIComponent(l.id)}">${thumb({ ...l, title: l.name })}<span><b>${esc(l.name)}</b><small>${SpotifyLinks.KINDS[l.kind]}</small></span></a><button class="ic sm" title="Rimuovi" data-act="sp-del" data-id="${esc(l.id)}"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button></div>`).join('')}</div>` : ''}
-      </div>
-      <div class="svc-row" data-src="amazon">
-        <span class="step muted">–</span><div class="svc-logo">${LOGOS.amazon}</div>
-        <div class="svc-txt"><b>Amazon Music</b><small>Amazon non accetta l'accesso Google né app esterne: si apre Amazon Music</small></div>
-        <a class="btn ghost sm" target="_blank" rel="noopener" href="https://music.amazon.it/my/library">Apri</a>
-      </div>
-    </div>
+      <div class="set-title">System & About</div>
+      <div class="group">
+        ${setItem({ href: '#/settings/dati', icon: ICON.cloud, tone: 'olive', title: 'Dati e spazio', sub: 'Svuota cache, cancella dati salvati' })}
+        ${setItem({ href: '#/settings/info', icon: ICON.info, tone: 'wine', title: 'Informazioni e sistema', sub: `Echos Music ${APP_VERSION} · aggiornamenti` })}
+      </div>`;
+    return;
+  }
 
-    ${Google.clientId ? '' : `<details class="help" id="setup" open>
-      <summary>Configurazione iniziale</summary>
-      <ol><li><b>Google:</b> incolla l'ID client OAuth (origine autorizzata <code>${esc(location.origin)}</code>).
-        <input id="gId" placeholder="Incolla qui l'ID client Google"></li></ol>
-      <button class="btn" data-act="save-ids">Salva</button>
-    </details>`}
-    <p style="color:var(--muted);font-size:12.5px;margin-top:18px">I token restano solo su questo dispositivo (localStorage). Echos non ha server.</p>`;
+  if (sub === 'youtube') {
+    v.innerHTML = g ? `
+      <div class="set-hero">${g.image ? `<img src="${esc(g.image)}" alt="" referrerpolicy="no-referrer">` : `<span class="ph">${esc((g.name || 'G')[0])}</span>`}<div><b>${esc(g.name || 'Account Google')}</b><span>${esc(g.email || '')}</span></div></div>
+      <div class="set-title">Collegamento</div>
+      <div class="group">
+        ${setItem({ act: 'g-renew', icon: ICON.refresh, tone: 'olive', title: 'Rinnova sessione', sub: 'Google chiede un click ogni ora', right: '' })}
+        ${setItem({ act: 'g-in', icon: ICON.sync, tone: 'mauve', title: 'Cambia account', sub: 'Accedi con un altro account Google', right: '' })}
+        ${setItem({ act: 'g-out', icon: ICON.logout, tone: 'wine', title: 'Esci', sub: 'Scollega YouTube da Echos', right: '' })}
+      </div>
+      <p class="set-note">Echos mostra solo musica (e podcast, se attivi): i video normali di YouTube vengono nascosti e tutto si ascolta solo in audio.</p>` : `
+      <div class="card-box"><b style="font-family:var(--head);font-size:20px">Collega YouTube Music</b><p style="color:var(--muted)">Accedi con Google per vedere le tue playlist e i brani che ti piacciono.</p><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`;
+    return;
+  }
+
+  if (sub === 'spotify') {
+    v.innerHTML = `
+      <div class="card-box">
+        <b style="font-family:var(--head);font-size:20px">Aggiungi da Spotify</b>
+        <p style="color:var(--muted);margin:6px 0 10px">In Spotify apri una playlist, un album o un brano → <b>Condividi → Copia link</b> e incollalo qui.</p>
+        <form class="sp-add" data-form="sp-add"><input id="spLink" placeholder="https://open.spotify.com/playlist/…" autocomplete="off"><button class="btn" type="submit">Aggiungi</button></form>
+      </div>
+      <div class="set-title">I tuoi link</div>
+      ${spLinks.length ? `<div class="sp-links">${spLinks.map(l => `<div class="sp-link"><a href="#/pl/spotify/${encodeURIComponent(l.id)}">${thumb({ ...l, title: l.name })}<span><b>${esc(l.name)}</b><small>${SpotifyLinks.KINDS[l.kind]}</small></span></a><button class="ic sm" title="Rimuovi" data-act="sp-del" data-id="${esc(l.id)}">${ICON.close}</button></div>`).join('')}</div>` : '<p class="set-note">Nessun link ancora.</p>'}
+      <p class="set-note">Con Spotify gratuito i brani si ascoltano con il player ufficiale di Spotify dentro Echos.</p>`;
+    return;
+  }
+
+  if (sub === 'aspetto') {
+    v.innerHTML = `
+      <div class="set-title" style="margin-top:6px">Tema colori</div>
+      <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${prefs.theme === k ? 'on' : ''}" data-theme="${k}" style="--sw:${t.primary}"><i style="background:${t.c}"></i>${t.name}</button>`).join('')}</div>
+      <div class="set-title">Copertine</div>
+      <div class="group">${toggleItem('dyn', ICON.palette, 'olive', 'Colori dalla copertina', 'Lo sfondo del player prende il colore del brano')}</div>`;
+    return;
+  }
+
+  if (sub === 'audio') {
+    v.innerHTML = `
+      <div class="set-title" style="margin-top:6px">Volume</div>
+      <div class="range-item">${ICON.vol}<input type="range" min="0" max="100" value="${Math.round(Player.volume * 100)}" id="setVol" style="--p:${Math.round(Player.volume * 100)}%"></div>
+      <div class="set-title">Riproduzione</div>
+      <div class="group">
+        ${toggleItem('shuffle', ICON.shuffle, 'mauve', 'Casuale', 'Mescola i brani quando avvii una playlist')}
+        ${toggleItem('repeat', ICON.refresh, 'olive', 'Ripeti la coda', 'Ricomincia quando finisce la playlist')}
+        ${toggleItem('podcast', ICON.mic, 'wine', 'Includi i podcast', 'Se è spento, Echos mostra solo brani musicali')}
+      </div>
+      <p class="set-note">L'audio di YouTube viene riprodotto senza mostrare il video. La qualità la sceglie YouTube in base alla connessione.</p>`;
+    return;
+  }
+
+  if (sub === 'libreria') {
+    v.innerHTML = `
+      <div class="set-title" style="margin-top:6px">Home</div>
+      <div class="group">
+        ${toggleItem('showMix', ICON.spark, 'wine', 'Mix infinito', 'Riquadro "Fatto per te" in cima alla Home')}
+        ${toggleItem('showQuick', ICON.queue, 'mauve', 'Accesso rapido', 'Le tue playlist in grande')}
+        ${toggleItem('showPodcast', ICON.mic, 'olive', 'Sezione Podcast', 'Episodi a cui hai messo Mi piace')}
+      </div>
+      <div class="set-title">Altri servizi</div>
+      <div class="group">
+        ${setItem({ href: 'https://music.amazon.it/my/library', icon: LOGOS.amazon, tone: 'mauve', title: 'Amazon Music', sub: 'Si apre il sito di Amazon (non ha accesso per app esterne)', right: `<span class="chev">${ICON.chev}</span>` }).replace('<a ', '<a target="_blank" rel="noopener" ')}
+      </div>`;
+    return;
+  }
+
+  if (sub === 'dati') {
+    const used = Object.keys(localStorage).filter(k => k.startsWith('onda.')).reduce((s, k) => s + (localStorage.getItem(k) || '').length, 0);
+    v.innerHTML = `
+      <div class="set-title" style="margin-top:6px">Su questo dispositivo</div>
+      <div class="group">
+        ${setItem({ act: 'clear-cache', icon: ICON.refresh, tone: 'olive', title: 'Svuota cache', sub: 'Ricarica playlist e brani da capo', right: '' })}
+        ${setItem({ act: 'wipe', icon: ICON.close, tone: 'wine', title: 'Cancella tutti i dati', sub: `Esci da tutto e azzera le impostazioni · ${(used / 1024).toFixed(1)} KB`, right: '' })}
+      </div>
+      <p class="set-note">Echos non ha un server: accessi, link e impostazioni restano solo in questo browser.</p>`;
+    return;
+  }
+
+  if (sub === 'info') {
+    v.innerHTML = `
+      <div class="card-box" style="display:flex;align-items:center;gap:18px"><img src="icon-192.png" alt="" width="72" height="72" style="border-radius:20px"><div><b style="font-family:var(--head);font-size:22px">Echos Music</b><div style="color:var(--muted)">Versione ${APP_VERSION}</div></div></div>
+      <div class="set-title">Sistema</div>
+      <div class="group">
+        ${setItem({ act: 'update', icon: ICON.refresh, tone: 'olive', title: 'Cerca aggiornamenti', sub: 'Scarica l\'ultima versione di Echos', right: '' })}
+        ${setItem({ href: 'https://github.com/echos-music/echos-music.github.io', icon: ICON.link, tone: 'mauve', title: 'Codice sorgente', sub: 'github.com/echos-music' }).replace('<a ', '<a target="_blank" rel="noopener" ')}
+      </div>`;
+  }
 }
 
 /* ============================================================ ROUTER */
 function render() {
-  const [, route = 'home', a, b] = (location.hash || '#/home').split('/');
+  let [, route = 'home', a, b] = (location.hash || '#/home').split('/');
+  if (route === 'accounts') route = 'settings';
+  document.body.dataset.route = route;
   $$('[data-route]').forEach(el => el.classList.toggle('active', el.dataset.route === route || (route === 'pl' && el.dataset.route === 'library')));
-  $('#greeting').textContent = route === 'home' ? greeting() : { search: 'Cerca', library: 'Libreria', accounts: 'Account', pl: '' }[route] ?? '';
+  const sub = route === 'settings' && a ? a : null;
+  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist' }[route] ?? 'Home';
+  const back = $('#backBtn'); back.hidden = !(sub || route === 'pl');
+  back.href = sub ? '#/settings' : '#/library';
   $('#main').scrollTop = 0;
   renderSide();
   if (route === 'search') return viewSearch();
   if (route === 'library') return viewLibrary();
-  if (route === 'accounts') return viewAccounts();
+  if (route === 'settings') return viewSettings(sub);
   if (route === 'pl') return viewPlaylist(a, decodeURIComponent(b || ''));
   return viewHome();
 }
 async function renderSide() {
-  $('#sideServices').innerHTML = [['spotify', Spotify.connected || SpotifyLinks.all().length > 0], ['ytmusic', Google.connected], ['youtube', Google.connected], ['amazon', false]]
-    .map(([k, on]) => `<a href="#/accounts" class="svc-dot ${on ? 'on' : ''}" style="--c:${SRC[k].color}"><i></i>${SRC[k].name}</a>`).join('');
   const pls = await Data.playlists();
-  $('#sidePlaylists').innerHTML = pls.map(p => `<a class="side-pl" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${p.liked ? `<div class="thumb gen" style="background:linear-gradient(135deg,${p.source === 'spotify' ? '#4c1d95,#8b5cf6' : '#7f1d1d,#ef4444'});font-size:16px">♥</div>` : thumb({ ...p, title: p.name })}<div><b>${esc(p.name)}</b><small>${SRC[p.source].name}</small></div></a>`).join('');
+  $('#sidePlaylists').innerHTML = pls.map(p => `<a class="side-pl" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<div><b>${esc(p.name)}</b><small>${p.liked ? 'La tua raccolta' : SRC[p.source].name}</small></div></a>`).join('');
   const sp = Spotify.connected && await Spotify.me().catch(() => null);
   const g = !sp && Google.connected && await Google.me().catch(() => null);
   const img = sp?.images?.[0]?.url || g?.image, name = sp?.display_name || g?.name || '';
@@ -907,8 +1051,10 @@ function bindRange(sel, onChange) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre]');
+  const t = e.target.closest('[data-act],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme]');
   if (!t) return;
+  if (t.dataset.home) { homeFilter = t.dataset.home; return viewHome(); }
+  if (t.dataset.theme) { setPref('theme', t.dataset.theme); return viewSettings('aspetto'); }
   if (t.dataset.playlist) {
     e.preventDefault(); e.stopPropagation();
     const [src, ...rest] = t.dataset.playlist.split('/'); const id = rest.join('/');
@@ -928,14 +1074,24 @@ document.addEventListener('click', async e => {
     case 'save-ids': saveIds(); toast('Configurazione salvata ✓'); return render();
     case 'sp-del':
       SpotifyLinks.remove(t.dataset.id); toast('Rimosso da Echos');
-      if (location.hash.startsWith('#/pl/')) { location.hash = '#/accounts'; return; }
+      if (location.hash.startsWith('#/pl/')) { location.hash = '#/settings/spotify'; return; }
       return render();
     case 'g-in':
       saveIds();
       if (!Google.clientId) return needSetup('#gId', 'Prima incolla l\'ID client Google (configurazione iniziale)');
       return Google.login();
     case 'g-renew': Google.expired = false; return Google.login('');
-    case 'g-out': Google.logout(); toast('Google scollegato'); return render();
+    case 'g-out': Google.logout(); toast('Google scollegato'); location.hash = '#/settings'; return render();
+    case 'mix': if (mixTracks.length) { Player.shuffle = true; store.set('shuffle', true); syncToggles(); Player.playList(mixTracks, Math.floor(Math.random() * mixTracks.length), 'Mix infinito'); } return;
+    case 'clear-cache': Data.reset(); toast('Cache svuotata ✓'); return;
+    case 'wipe':
+      if (!confirm('Cancellare tutti i dati di Echos su questo dispositivo? Dovrai rifare l\'accesso.')) return;
+      Google.logout(); Object.keys(localStorage).filter(k => k.startsWith('onda.')).forEach(k => localStorage.removeItem(k));
+      location.hash = '#/home'; location.reload(); return;
+    case 'update':
+      toast('Controllo aggiornamenti…');
+      try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch { }
+      setTimeout(() => location.reload(), 900); return;
     case 'play-all': case 'shuffle-all':
       if (t.dataset.act === 'shuffle-all') { Player.shuffle = true; store.set('shuffle', true); syncToggles(); }
       if (currentTracks.length) Player.playList(currentTracks, Player.shuffle ? Math.floor(Math.random() * currentTracks.length) : 0, currentTracks.from);
@@ -982,7 +1138,31 @@ $('#npClose').onclick = () => openNP(false);
 $('#btnQueue').onclick = $('#npQueue').onclick = () => { renderQueue(); $('#queueDrawer').classList.toggle('open'); };
 $('#queueClose').onclick = () => $('#queueDrawer').classList.remove('open');
 $('#ytMin').onclick = () => $('#ytHost').classList.toggle('min');
-$('#avatarBtn').onclick = () => location.hash = '#/accounts';
+$('#avatarBtn').onclick = () => location.hash = '#/settings';
+$('#npQueueB').onclick = () => { renderQueue(); $('#queueDrawer').classList.toggle('open'); };
+let volBeforeMute = null;
+$('#npMute').onclick = () => {
+  if (Player.volume > 0) { volBeforeMute = Player.volume; Player.setVolume(0); }
+  else Player.setVolume(volBeforeMute || .8);
+  syncMute();
+};
+function syncMute() { const m = Player.volume === 0; $('#npMute').innerHTML = m ? ICON.mute : ICON.vol; $('#npMute').classList.toggle('on', m); }
+syncMute();
+// Interruttori e cursori della pagina Impostazioni
+document.addEventListener('change', e => {
+  const k = e.target.dataset?.pref; if (!k) return;
+  const on = e.target.checked;
+  if (k === 'shuffle') { Player.shuffle = on; store.set('shuffle', on); syncToggles(); return; }
+  if (k === 'repeat') { Player.repeat = on; store.set('repeat', on); syncToggles(); return; }
+  setPref(k, on);
+  if (k === 'podcast') Data.reset();
+  toast('Salvato ✓', 1000);
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'setVol') return;
+  const v = e.target.value; e.target.style.setProperty('--p', v + '%');
+  Player.setVolume(v / 100); const vol = $('#volume'); vol.value = v; vol.style.setProperty('--p', v + '%'); syncMute();
+});
 bindRange('#seek', f => Player.seekFrac(f));
 bindRange('#npSeek', f => Player.seekFrac(f));
 const vol = $('#volume'); vol.value = Player.volume * 100; vol.style.setProperty('--p', vol.value + '%');
