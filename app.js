@@ -91,10 +91,13 @@ const THEMES = {
   blu:   { name: 'Notte',  primary: '#b8c9f2', on: '#142449', c: '#34466e', onc: '#dbe2ff', sec: '#3d4150', ter: '#4d4f2f' },
   viola: { name: 'Viola',  primary: '#d8c0f5', on: '#2e1747', c: '#533b70', onc: '#efdbff', sec: '#463e4f', ter: '#56552f' },
 };
-const PREF_DEFAULT = { theme: 'rosa', dyn: true, podcast: true, showMix: true, showQuick: true, showPodcast: true };
+const PREF_DEFAULT = { theme: 'rosa', glass: true, dyn: true, podcast: true, showMix: true, showQuick: true, showPodcast: true };
 const prefs = { ...PREF_DEFAULT, ...store.get('prefs', {}) };
-function setPref(k, v) { prefs[k] = v; store.set('prefs', prefs); if (k === 'theme') applyTheme(); }
+function setPref(k, v) { prefs[k] = v; store.set('prefs', prefs); if (k === 'theme' || k === 'glass') applyTheme(); }
+// La rifrazione vera (filtro SVG dietro al vetro) funziona solo nei browser Chromium (Chrome, Edge, Android)
+if (navigator.userAgentData?.brands?.some(b => /Chromium/.test(b.brand))) document.documentElement.classList.add('lg-refract');
 function applyTheme() {
+  document.body.classList.toggle('glass', !!prefs.glass);
   const t = THEMES[prefs.theme] || THEMES.rosa, r = document.documentElement.style;
   r.setProperty('--primary', t.primary); r.setProperty('--on-primary', t.on); r.setProperty('--primary-c', t.c);
   r.setProperty('--on-primary-c', t.onc); r.setProperty('--secondary-c', t.sec); r.setProperty('--tertiary-c', t.ter);
@@ -1027,6 +1030,8 @@ async function viewSettings(sub) {
     v.innerHTML = `
       <div class="set-title" style="margin-top:6px">Tema colori</div>
       <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="swatch ${prefs.theme === k ? 'on' : ''}" data-theme="${k}" style="--sw:${t.primary}"><i style="background:${t.c}"></i>${t.name}</button>`).join('')}</div>
+      <div class="set-title">Effetti</div>
+      <div class="group">${toggleItem('glass', ICON.spark, 'wine', 'Liquid Glass', 'Barre e pulsanti in vetro trasparente')}</div>
       <div class="set-title">Copertine</div>
       <div class="group">${toggleItem('dyn', ICON.palette, 'olive', 'Colori dalla copertina', 'Lo sfondo del player prende il colore del brano')}</div>`;
     return;
@@ -1089,7 +1094,7 @@ async function viewSettings(sub) {
 function render() {
   let [, route = 'home', a, b] = (location.hash || '#/home').split('/');
   if (route === 'accounts') route = 'settings';
-  document.body.dataset.route = route;
+  document.body.dataset.page = route;
   $$('[data-route]').forEach(el => el.classList.toggle('active', el.dataset.route === route || (route === 'pl' && el.dataset.route === 'library')));
   const sub = route === 'settings' && a ? a : null;
   $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche' }[route] ?? 'Home';

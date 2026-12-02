@@ -367,7 +367,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
   .main { padding: 0 16px calc(var(--player-h) + var(--nav-h) + var(--safe-b) + 40px); }
   .appbar { margin: 0 -16px 16px; padding: calc(env(safe-area-inset-top, 0px) + 18px) 18px 16px; background: #0a0909; }
   .appbar-title { font-size: clamp(28px, 8.6vw, 36px); }
-  body[data-route="settings"] .avatar, body[data-route="pl"] .avatar { display: none; }
+  body[data-page="settings"] .avatar, body[data-page="pl"] .avatar { display: none; }
   .bottom-nav a { font-size: 13px !important; }
   .hello h2 { font-size: 42px; }
   .mix { border-radius: 30px; padding: 22px; }
@@ -417,3 +417,66 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
   .np-play, .ic.outline.lg { height: 58px; } .ic.outline.lg { width: 58px; } .pill-btn { height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* =========================================================================
+   LIQUID GLASS — vetro liquido stile iOS (attivo con body.glass)
+   ========================================================================= */
+body.glass {
+  --g-bg: linear-gradient(135deg, rgba(255,255,255,.13), rgba(255,255,255,.035) 45%, rgba(255,255,255,.07));
+  --g-blur: blur(18px) saturate(185%) brightness(1.08);
+  --g-edge: rgba(255,255,255,.20);
+  --g-shadow: inset 0 1px 0 rgba(255,255,255,.42), inset 0 -1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.12), inset -1px 0 0 rgba(255,255,255,.06), inset 0 0 22px rgba(255,255,255,.05), 0 14px 34px -10px rgba(0,0,0,.65);
+}
+/* luci colorate sullo sfondo: il vetro ha qualcosa da "piegare" */
+body.glass .app { background:
+  radial-gradient(40vmax 40vmax at 8% 12%, color-mix(in srgb, var(--primary-c) 55%, transparent), transparent 70%),
+  radial-gradient(36vmax 36vmax at 95% 40%, color-mix(in srgb, var(--tertiary-c) 45%, transparent), transparent 70%),
+  radial-gradient(44vmax 44vmax at 40% 105%, color-mix(in srgb, var(--secondary-c) 60%, transparent), transparent 70%),
+  var(--bg); }
+
+body.glass :is(.appbar, .player, .bottom-nav, .chips, .ic.tonal, .ic.glass, .np-chip, .drawer, .search-box, .toast, .rail) {
+  background: var(--g-bg);
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+  border: 1px solid var(--g-edge);
+  box-shadow: var(--g-shadow);
+}
+body.glass .rail { border-width: 0 1px 0 0; border-radius: 0 32px 32px 0; box-shadow: inset -1px 0 0 rgba(255,255,255,.10); background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); }
+body.glass .appbar { border-top: 0; }
+body.glass .toast { color: var(--text); }
+body.glass .search-box input::placeholder { color: rgba(255,255,255,.55); }
+
+/* riflesso speculare (la "goccia" di luce in alto) */
+body.glass :is(.appbar, .player, .bottom-nav)::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 90% at 18% -10%, rgba(255,255,255,.22), transparent 45%), radial-gradient(80% 60% at 100% 120%, rgba(255,255,255,.08), transparent 60%);
+  mix-blend-mode: screen;
+}
+body.glass .appbar, body.glass .player, body.glass .bottom-nav { isolation: isolate; }
+
+/* pulsanti contornati → bolle di vetro */
+body.glass :is(.ic.outline, .np-play, .pill-btn) {
+  border: 1px solid rgba(255,255,255,.22);
+  background: linear-gradient(140deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 50%, rgba(255,255,255,.08));
+  -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.08), 0 10px 26px -10px rgba(0,0,0,.6);
+}
+body.glass .pill-btn.on { background: linear-gradient(140deg, color-mix(in srgb, var(--primary) 35%, transparent), rgba(255,255,255,.05)); border-color: color-mix(in srgb, var(--primary) 70%, transparent); }
+body.glass :is(.play-btn, .btn:not(.ghost):not(.tonal):not(.danger):not(.svc)) { box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 6px rgba(0,0,0,.18), 0 10px 24px -8px color-mix(in srgb, var(--primary) 55%, transparent); }
+body.glass .chip.on, body.glass :is(.rail-nav, .bottom-nav) a.active .ind {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--primary-c) 92%, #fff 8%), color-mix(in srgb, var(--primary-c) 70%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.2), 0 6px 16px -6px rgba(0,0,0,.5);
+}
+body.glass .next-btn { background: linear-gradient(140deg, rgba(255,255,255,.16), rgba(255,255,255,.04)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35); color: rgba(255,255,255,.75); }
+
+/* telefono: barra in basso come pillola di vetro sospesa */
+@media (max-width: 760px) {
+  body.glass { --nav-h: 74px; }
+  body.glass .bottom-nav { left: 14px; right: 14px; bottom: calc(var(--safe-b) + 10px); height: var(--nav-h); padding: 6px; border-radius: 999px; }
+  body.glass .bottom-nav a { justify-content: center; }
+  body.glass .player { bottom: calc(var(--nav-h) + var(--safe-b) + 18px); }
+  body.glass .main { padding-bottom: calc(var(--player-h) + var(--nav-h) + var(--safe-b) + 60px); }
+  body.glass .appbar { margin: 0 -16px 16px; border-radius: 0 0 30px 30px; }
+}
+
+/* rifrazione vera (Chrome/Android): il vetro deforma ciò che c'è dietro */
+html.lg-refract body.glass :is(.player, .bottom-nav) { -webkit-backdrop-filter: url(#lg) blur(10px) saturate(190%) brightness(1.08); backdrop-filter: url(#lg) blur(10px) saturate(190%) brightness(1.08); }
