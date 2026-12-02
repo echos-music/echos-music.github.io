@@ -217,6 +217,34 @@ svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
 .search-box { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 22px; background: var(--s2); border-radius: 999px; margin-bottom: 16px; }
 .search-box svg { color: var(--muted); }
 .search-box input { flex: 1; background: none; border: 0; outline: none; font-size: 18px; }
+/* ---------- Suggerimenti di ricerca ---------- */
+.search-wrap { position: relative; z-index: 30; }
+.search-box .ic.sm { margin-right: -10px; color: var(--muted); }
+.suggest { position: absolute; left: 0; right: 0; top: 66px; max-height: min(62vh, 560px); overflow-y: auto; padding: 8px; border-radius: 28px; background: color-mix(in srgb, var(--s2) 92%, transparent); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); box-shadow: 0 24px 60px -18px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.08); animation: sgIn .18s ease-out; }
+@keyframes sgIn { from { opacity: 0; transform: translateY(-6px); } }
+.sg-item { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 18px; text-align: left; color: var(--text); }
+.sg-item:hover, .sg-item.sel { background: var(--s3); }
+.sg-item .thumb { width: 46px; height: 46px; border-radius: 12px; font-size: 17px; }
+.sg-item .thumb.round { border-radius: 50%; }
+.sg-ico { width: 46px; height: 46px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.sg-ico svg { width: 22px; height: 22px; fill: currentColor; }
+.sg-t { min-width: 0; flex: 1; }
+.sg-t > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; color: var(--text); }
+.sg-t > span b { color: var(--primary); font-weight: 700; }
+.sg-t small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-loading { display: grid; gap: 8px; padding: 8px 10px; }
+.sg-loading span { height: 46px; border-radius: 14px; }
+
+/* ---------- Consigli, artista, album ---------- */
+.section small .reco-refresh { vertical-align: middle; margin: -10px -6px -10px 6px; }
+.reco-refresh.spin svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+a.artist { display: block; color: inherit; }
+.row > .card, .row > .artist { min-width: 0; }   /* i titoli lunghi non allargano più le schede */
+.section { flex-wrap: wrap; row-gap: 2px; }
+.row.artists .artist .thumb { transition: transform .25s; } .row.artists .artist:hover .thumb { transform: scale(1.04); }
+.artist-hero > .thumb { border-radius: 50%; }
+.link-artist { color: var(--text); font-weight: 600; } .link-artist:hover { text-decoration: underline; }
 .genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
 .genre { position: relative; height: 110px; border-radius: 26px; padding: 18px; font-family: var(--head); font-weight: 700; font-size: 20px; cursor: pointer; overflow: hidden; filter: saturate(.55) brightness(.75); transition: filter .2s, transform .2s; }
 .genre:hover { filter: saturate(.8) brightness(.9); transform: translateY(-2px); }

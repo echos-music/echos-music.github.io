@@ -39,6 +39,7 @@ const SRC = {
   demo: { name: 'Demo', color: '#a78bfa' },
   local: { name: 'Sul telefono', color: '#a9e48d' },
   echos: { name: 'Echos', color: '#f0c4c7' },
+  reco: { name: 'Consigliato', color: '#d8c0f5' },
 };
 const LOGOS = {
   spotify: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.2-.5 9.9 1.1.3.2.4.6.3.9zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.1-1.2a.8.8 0 1 1-.5-1.5c3.7-1.1 8.3-.6 11.4 1.4.4.2.5.7.2 1zm.1-2.8C14.6 9 9.4 8.8 6.3 9.7a.9.9 0 1 1-.5-1.8c3.5-1 9.3-.8 13 1.4a.9.9 0 0 1-.9 1.6z"/></svg>',
@@ -392,6 +393,19 @@ const Google = {
     const topic = items.find(i => /- Topic$/.test(i.snippet.channelTitle));
     return (topic || items[0])?.id.videoId || null;
   },
+  // Trova su YouTube la versione audio di un brano del catalogo (salvata, così si cerca una volta sola)
+  async resolve(t) {
+    const map = store.get('ytmap', {});
+    if (map[t.id]) return map[t.id];
+    const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=5&q=${encodeURIComponent(`${t.artist} ${t.title}`)}`);
+    const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9à-ù]+/g, ' ').trim();
+    const items = d.items || [];
+    const pick = items.find(i => / - Topic$/.test(i.snippet.channelTitle) && norm(i.snippet.title).includes(norm(t.title).slice(0, 12)))
+      || items.find(i => / - Topic$/.test(i.snippet.channelTitle)) || items[0];
+    const id = pick?.id?.videoId || null;
+    if (id) { const keys = Object.keys(map); if (keys.length > 800) delete map[keys[0]]; map[t.id] = id; store.set('ytmap', map); }
+    return id;
+  },
   async search(q, musicOnly = true) {
     if (musicOnly) {
       const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&maxResults=20&videoCategoryId=10&q=${encodeURIComponent(q)}`);
@@ -401,6 +415,101 @@ const Google = {
     const d = await this.api(`search?part=snippet&type=video&videoEmbeddable=true&videoDuration=long&maxResults=25&q=${encodeURIComponent(q + ' podcast')}`);
     const tracks = await this.withDurations(d.items.map(i => this.norm(i.id.videoId, i.snippet)).filter(Boolean));
     return tracks.filter(t => t.kind === 'podcast');
+  },
+};
+
+/* ============================================================ CATALOGO (Deezer)
+   Catalogo pubblico gratuito, senza account: serve per consigli, artisti, album e
+   suggerimenti di ricerca. L'audio intero arriva poi da YouTube (o anteprima di 30 s). */
+const Dz = {
+  _mem: new Map(),
+  jsonp(path) {
+    return new Promise((res, rej) => {
+      const cb = '__dz' + Math.random().toString(36).slice(2), s = document.createElement('script');
+      const done = () => { delete window[cb]; s.remove(); clearTimeout(timer); };
+      const timer = setTimeout(() => { done(); rej(new Error('timeout')); }, 9000);
+      window[cb] = d => { done(); d?.error ? rej(new Error(d.error.message || 'deezer')) : res(d); };
+      s.onerror = () => { done(); rej(new Error('rete')); };
+      s.src = `https://api.deezer.com/${path}${path.includes('?') ? '&' : '?'}output=jsonp&callback=${cb}`;
+      document.head.appendChild(s);
+    });
+  },
+  get(path) {
+    if (!this._mem.has(path)) this._mem.set(path, this.jsonp(path).catch(e => { this._mem.delete(path); throw e; }));
+    return this._mem.get(path);
+  },
+  track(t, album) {
+    const al = t.album || album || {};
+    return { id: 'dz:' + t.id, dz: t.id, source: 'reco', kind: 'music', title: t.title_short || t.title, artist: t.artist?.name || '', artistId: t.artist?.id, album: al.title || '', albumId: al.id, duration: t.duration || 0, image: al.cover_xl || al.cover_big || al.cover_medium || null, preview: t.preview || null };
+  },
+  album(a) { return { id: a.id, title: a.title, artist: a.artist?.name || '', image: a.cover_xl || a.cover_big || a.cover_medium, year: (a.release_date || '').slice(0, 4), type: a.record_type }; },
+  artist(a) { return { id: a.id, name: a.name, image: a.picture_xl || a.picture_big || a.picture_medium, fans: a.nb_fan || 0 }; },
+  async findArtist(name) {
+    const key = 'dz.art.' + name.toLowerCase(), saved = store.get('dzArtists', {});
+    if (saved[key]) return saved[key];
+    const d = await this.get(`search/artist?q=${encodeURIComponent(name)}&limit=1`);
+    const a = d.data?.[0]; if (!a) return null;
+    saved[key] = a.id; store.set('dzArtists', saved); return a.id;
+  },
+  async suggest(q) {
+    const e = encodeURIComponent(q);
+    const [t, ar, al] = await Promise.all([
+      this.get(`search?q=${e}&limit=6`).catch(() => ({ data: [] })),
+      this.get(`search/artist?q=${e}&limit=3`).catch(() => ({ data: [] })),
+      this.get(`search/album?q=${e}&limit=3`).catch(() => ({ data: [] })),
+    ]);
+    return { tracks: t.data.map(x => this.track(x)), artists: ar.data.map(x => this.artist(x)), albums: al.data.map(x => this.album(x)) };
+  },
+};
+
+const shuffled = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const uniqBy = (a, k) => { const s = new Set(); return a.filter(x => { const v = k(x); if (s.has(v)) return false; s.add(v); return true; }); };
+
+/* Consigli in base a quello che ascolti: artisti più ascoltati (statistiche),
+   brani che ti piacciono e musica del telefono → artisti simili, i loro brani e album. */
+const Reco = {
+  TTL: 12 * 3600 * 1000,
+  _p: null,
+  seeds() {
+    const score = new Map(), add = (name, w) => { name = (name || '').trim(); if (!name || /sconosciuto/i.test(name)) return; score.set(name, (score.get(name) || 0) + w); };
+    const since = Date.now() - 60 * DAY;
+    for (const e of Stats.data.ev) { const t = Stats.data.tracks[e.i]; if (e.d > since && t && t.source !== 'demo') add(t.artist, 3); }
+    for (const t of store.get('off.g.t.liked', []) || []) if (t.kind === 'music') add(t.artist, 1);
+    for (const p of MyLists.all()) for (const t of p.items) add(t.artist, 1);
+    return [...score.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 5);
+  },
+  get(force = false) {
+    const c = store.get('reco');
+    if (!force && c && Date.now() - c.at < this.TTL && c.v === 2) return Promise.resolve(c);
+    return this._p ||= this.build().then(r => { try { store.set('reco', r); } catch { } return r; }).finally(() => { this._p = null; });
+  },
+  async build() {
+    const seeds = this.seeds();
+    const chart = await Dz.get('chart/0?limit=20').catch(() => null);
+    const out = { v: 2, at: Date.now(), seeds, tracks: [], albums: [], artists: [], because: null, trending: chart ? chart.tracks.data.map(t => Dz.track(t)) : [] };
+    const seedPairs = (await Promise.all(seeds.slice(0, 4).map(async n => [await Dz.findArtist(n).catch(() => null), n]))).filter(p => p[0]);
+    const seedIds = seedPairs.map(p => p[0]);
+    if (!seedIds.length) {
+      if (chart) { out.artists = chart.artists.data.map(a => Dz.artist(a)); out.albums = chart.albums.data.map(a => Dz.album(a)); }
+      return out;
+    }
+    const related = (await Promise.all(seedIds.map(id => Dz.get(`artist/${id}/related?limit=10`).then(d => d.data).catch(() => [])))).flat();
+    const seedSet = new Set(seedIds);
+    // alterna gli artisti simili dei vari seed, così non domina uno solo
+    const rel = uniqBy(related.filter(a => !seedSet.has(a.id)), a => a.id).sort((a, b) => (b.nb_fan || 0) - (a.nb_fan || 0));
+    out.artists = shuffled(rel.slice(0, 24)).slice(0, 14).map(a => Dz.artist(a));
+    const pick = out.artists.slice(0, 8);
+    const tops = await Promise.all(pick.map(a => Dz.get(`artist/${a.id}/top?limit=4`).then(d => d.data).catch(() => [])));
+    out.tracks = shuffled(tops.flatMap(l => l.slice(0, 3)).map(t => Dz.track(t))).slice(0, 24);
+    // album: 2 per artista (escludendo i singoli); l'endpoint non include il nome dell'artista, lo aggiungo io
+    const who = [...seedPairs.slice(0, 2), ...pick.slice(0, 5).map(a => [a.id, a.name])];
+    const albs = await Promise.all(who.map(([id, name]) => Dz.get(`artist/${id}/albums?limit=8`)
+      .then(d => d.data.filter(a => a.record_type !== 'single').slice(0, 2).map(a => Dz.album({ ...a, artist: { name } }))).catch(() => [])));
+    out.albums = shuffled(uniqBy(albs.flat(), a => a.id)).slice(0, 12);
+    const first = seedIds[0];
+    const more = await Dz.get(`artist/${first}/top?limit=12`).then(d => d.data).catch(() => []);
+    if (more.length) out.because = { name: seedPairs[0][1], tracks: more.map(t => Dz.track(t)) };
+    return out;
   },
 };
 
@@ -737,6 +846,35 @@ const LocalEngine = {
   state() { const a = this.audio; return a ? { pos: a.currentTime || 0, dur: isFinite(a.duration) ? a.duration : 0, paused: a.paused } : { pos: 0, dur: 0, paused: true }; },
 };
 
+// Anteprima di 30 secondi dei brani del catalogo (quando non c'è YouTube collegato)
+const PreviewEngine = {
+  audio: null, track: null,
+  ensure() {
+    if (this.audio) return this.audio;
+    const a = this.audio = new Audio();
+    a.addEventListener('ended', () => Player.onEnded());
+    a.addEventListener('play', () => Player.sync()); a.addEventListener('pause', () => Player.sync());
+    return a;
+  },
+  async load(t) {
+    this.track = t;
+    const a = this.ensure();
+    a.src = t.preview || '';
+    try { if (!t.preview) throw 0; await a.play(); }
+    catch {   // i link delle anteprime scadono: ne chiedo uno nuovo
+      const fresh = await Dz.jsonp(`track/${t.dz}`);
+      if (!fresh.preview) throw new Error('Anteprima non disponibile');
+      t.preview = fresh.preview; a.src = fresh.preview; await a.play();
+    }
+  },
+  play() { this.audio?.play().catch(() => { }); },
+  pause() { this.audio?.pause(); },
+  stop() { this.audio?.pause(); },
+  seek(s) { if (this.audio) this.audio.currentTime = s; },
+  setVolume(v) { this.ensure().volume = v; },
+  state() { const a = this.audio; return a ? { pos: a.currentTime || 0, dur: isFinite(a.duration) ? a.duration : 30, paused: a.paused } : { pos: 0, dur: 0, paused: true }; },
+};
+
 /* ============================================================ MEDIA SESSION KEEPER
    L'audio vero suona dentro l'iframe di YouTube/Spotify, quindi Android mostrerebbe
    la notifica di YouTube (o niente). Un <audio> silenzioso nella pagina principale fa sì
@@ -759,7 +897,7 @@ const Keeper = {
   sync(paused) {
     if (!('mediaSession' in navigator)) return;
     this.el ||= this.make();
-    if (Player.engine === LocalEngine || Player.engine === DemoEngine) paused = true;   // qui l'audio è già nella pagina
+    if (Player.engine === LocalEngine || Player.engine === DemoEngine || Player.engine === PreviewEngine) paused = true;   // qui l'audio è già nella pagina
     if (!paused && this.el.paused) this.el.play().catch(() => { });
     else if (paused && !this.el.paused) this.el.pause();
   },
@@ -773,6 +911,13 @@ const Player = {
   async engineFor(t) {
     if (t.source === 'demo') return DemoEngine;
     if (t.source === 'local') return LocalEngine;
+    if (t.source === 'reco') {
+      // brano del catalogo: versione intera da YouTube se collegato, altrimenti anteprima
+      if (!t.ytId && Google.connected && await Google.token()) t.ytId = await Google.resolve(t).catch(() => null);
+      if (t.ytId) return YTEngine;
+      if (!this._previewTold) { this._previewTold = true; toast('Anteprima di 30 secondi: accedi con Google per ascoltare i brani interi', 4000); }
+      return PreviewEngine;
+    }
     if (t.source === 'youtube' || t.source === 'ytmusic' || t.source === 'podcast') return YTEngine;
     if (t.source === 'spotify') {
       const me = await Spotify.me().catch(() => null);
@@ -873,7 +1018,7 @@ async function updateNowPlaying(t) {
     if (art?.startsWith('blob:')) art = await fetch(art).then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); })).catch(() => null);
     if (Player.current?.id === t.id) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || SRC[t.source].name, artwork: art ? [{ src: art, sizes: '512x512' }] : [{ src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }] });
   }
-  const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
+  const open = t.spId ? `https://open.spotify.com/track/${t.spId}` : t.ytId ? (t.source === 'ytmusic' || t.source === 'reco' ? `https://music.youtube.com/watch?v=${t.ytId}` : `https://www.youtube.com/watch?v=${t.ytId}`) : '';
   $('#npOpen').hidden = !open; if (open) $('#npOpen').href = open;
   renderQueue();
   const root = document.documentElement.style;
@@ -1037,6 +1182,53 @@ const Share = {
   },
 };
 
+/* ============================================================ ARTISTA / ALBUM */
+async function viewArtist(id) {
+  const v = view();
+  v.innerHTML = `<div class="hero"><div class="thumb skeleton" style="border-radius:50%"></div><div><div class="kicker">Artista</div><h1 class="skeleton" style="height:48px;width:240px"></h1></div></div>${'<div class="skeleton" style="height:56px;margin:6px 0"></div>'.repeat(5)}`;
+  try {
+    const [a, top, albums, rel] = await Promise.all([
+      Dz.get(`artist/${id}`), Dz.get(`artist/${id}/top?limit=10`),
+      Dz.get(`artist/${id}/albums?limit=30`).catch(() => ({ data: [] })), Dz.get(`artist/${id}/related?limit=12`).catch(() => ({ data: [] })),
+    ]);
+    if (location.hash !== `#/artist/${id}`) return;
+    const ar = Dz.artist(a), tracks = top.data.map(t => Dz.track(t));
+    const alb = albums.data.map(x => Dz.album({ ...x, artist: { name: ar.name } }));
+    const full = alb.filter(x => x.type !== 'single'), singles = alb.filter(x => x.type === 'single');
+    $('#greeting').textContent = ar.name;
+    v.innerHTML = `
+      <div class="hero artist-hero">${thumb({ image: ar.image, title: ar.name })}<div><div class="kicker">Artista</div><h1>${esc(ar.name)}</h1><p>${ar.fans ? ar.fans.toLocaleString('it-IT') + ' fan' : ''}</p></div></div>
+      <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Casuale">${ICON.shuffle}</button></div>
+      <h2 class="section">Brani più ascoltati</h2>${trackRows(tracks, ar.name)}
+      ${full.length ? `<h2 class="section">Album</h2>${albumCards(full)}` : ''}
+      ${singles.length ? `<h2 class="section">Singoli ed EP</h2>${albumCards(singles.slice(0, 15))}` : ''}
+      ${rel.data.length ? `<h2 class="section">Artisti simili</h2>${artistCards(rel.data.map(x => Dz.artist(x)))}` : ''}`;
+  } catch (e) {
+    v.innerHTML = `<div class="empty"><h3>Impossibile caricare l'artista</h3>${navigator.onLine ? 'Riprova tra poco.' : 'Sei offline.'}</div>`;
+  }
+  Player.sync();
+}
+async function viewAlbum(id) {
+  const v = view();
+  v.innerHTML = `<div class="hero"><div class="thumb skeleton"></div><div><div class="kicker">Album</div><h1 class="skeleton" style="height:48px;width:240px"></h1></div></div>${'<div class="skeleton" style="height:56px;margin:6px 0"></div>'.repeat(6)}`;
+  try {
+    const al = await Dz.get(`album/${id}`);
+    if (location.hash !== `#/album/${id}`) return;
+    const tracks = al.tracks.data.map(t => Dz.track(t, al));
+    const tot = tracks.reduce((s, t) => s + t.duration, 0);
+    const kind = { single: 'Singolo', ep: 'EP', compile: 'Raccolta' }[al.record_type] || 'Album';
+    $('#greeting').textContent = kind;
+    v.innerHTML = `
+      <div class="hero">${thumb({ image: al.cover_xl || al.cover_big, title: al.title })}<div><div class="kicker">${kind}${al.release_date ? ' · ' + al.release_date.slice(0, 4) : ''}</div><h1>${esc(al.title)}</h1>
+        <p><a href="#/artist/${al.artist.id}" class="link-artist">${esc(al.artist.name)}</a> · ${tracks.length} ${tracks.length === 1 ? 'brano' : 'brani'} · ${Math.round(tot / 60)} min</p></div></div>
+      <div class="actions"><button class="play-btn xl" data-act="play-all">${PLAY_SVG}</button><button class="ic" data-act="shuffle-all" title="Casuale">${ICON.shuffle}</button></div>
+      ${trackRows(tracks, al.title)}`;
+  } catch (e) {
+    v.innerHTML = `<div class="empty"><h3>Impossibile caricare l'album</h3>${navigator.onLine ? 'Riprova tra poco.' : 'Sei offline.'}</div>`;
+  }
+  Player.sync();
+}
+
 async function viewShared(kind, a, b) {
   const s = Share.parse(kind, a, b);
   if (!s || !s.tracks.length) { view().innerHTML = '<div class="empty"><h3>Link non valido</h3>Il link condiviso sembra incompleto.</div>'; return; }
@@ -1069,6 +1261,8 @@ function trackMenu(i) {
   sheet(`
     <div class="sheet-head">${thumb(t)}<div class="t"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></div>
     <button class="sheet-item" data-act="share-track" data-i="${i}">${ICON.share}<span>Condividi</span></button>
+    ${t.artistId ? `<button class="sheet-item" data-act="go-artist" data-i="${i}">${ICON.mic}<span>Vai all'artista</span></button>` : ''}
+    ${t.albumId && !location.hash.startsWith('#/album/') ? `<button class="sheet-item" data-act="go-album" data-i="${i}">${ICON.queue}<span>Vai all'album</span></button>` : ''}
     <div class="sheet-sep"></div>
     <div class="sheet-title">Aggiungi a una playlist</div>
     <button class="sheet-item" data-act="pl-new-add" data-i="${i}">${ICON.add}<span>Nuova playlist…</span></button>
@@ -1101,6 +1295,28 @@ function trackCards(tracks, from) {
   return `<div class="row">${tracks.map((t, i) => `<div class="card" data-row="${key}" data-i="${i}">${thumb(t)}<b>${esc(t.title)}</b><small>${esc(t.artist)}</small><span class="mini-play">${PLAY_SVG}</span></div>`).join('')}</div>`;
 }
 const rowStore = {};
+const albumCards = list => `<div class="row">${list.map(a => `<a class="card" href="#/album/${a.id}">${thumb({ ...a, title: a.title })}<b>${esc(a.title)}</b><small>${esc([a.artist, a.year].filter(Boolean).join(' · ') || 'Album')}</small></a>`).join('')}</div>`;
+const artistCards = list => `<div class="row artists">${list.map(a => `<a class="artist" href="#/artist/${a.id}">${thumb({ image: a.image, title: a.name })}<b>${esc(a.name)}</b><small>Artista</small></a>`).join('')}</div>`;
+
+async function renderReco(show) {
+  const box = $('#recoRows'); if (!box) return;
+  const r = await Reco.get().catch(() => null);
+  if (!$('#recoRows')) return;
+  if (!r) { box.innerHTML = ''; return; }
+  const blk = (title, sub, inner, act = '') => `<div class="block"><h2 class="section">${title}<small>${sub}${act}</small></h2>${inner}</div>`;
+  const refresh = `<button class="ic sm reco-refresh" data-act="reco-refresh" title="Nuovi consigli">${ICON.refresh}</button>`;
+  let h = '';
+  const personal = r.seeds.length > 0;
+  if (show('music')) {
+    if (r.tracks.length) h += blk('Brani consigliati per te', personal ? 'Per i tuoi gusti' : 'Da scoprire', trackCards(r.tracks, 'Consigliati per te'), refresh);
+    if (r.albums.length) h += blk(personal ? 'Album per te' : 'Album del momento', personal ? 'Simili a ciò che ascolti' : 'In classifica', albumCards(r.albums));
+    if (r.artists.length) h += blk(personal ? 'Artisti che potrebbero piacerti' : 'Artisti del momento', personal ? `Come ${esc(r.seeds.slice(0, 2).join(', '))}` : 'In classifica', artistCards(r.artists));
+    if (r.because) h += blk(`Il meglio di ${esc(r.because.name)}`, 'Perché lo ascolti spesso', trackCards(r.because.tracks, r.because.name));
+    if (r.trending.length) h += blk('Di tendenza', 'Classifica', trackCards(r.trending, 'Di tendenza'));
+  }
+  box.innerHTML = h;
+  Player.sync();
+}
 const skeletonRow = () => `<div class="row">${'<div class="card"><div class="thumb skeleton" style="aspect-ratio:1"></div></div>'.repeat(6)}</div>`;
 
 function greeting() { const h = new Date().getHours(); return h < 6 ? 'Buonanotte' : h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'; }
@@ -1124,7 +1340,9 @@ async function viewHome() {
       <p>Una selezione dei brani che ti piacciono, in ordine sempre diverso.</p>
       <button class="btn" data-act="mix">${PLAY_SVG} Riproduci</button></div>` : ''}
     ${prefs.showQuick && (show('playlist') || show('music')) ? `<div class="block"><h2 class="section">Accesso rapido</h2><div class="quick row" id="quick">${'<div class="qtile skeleton" style="height:230px"></div>'.repeat(3)}</div></div>` : ''}
+    <div id="recoRows">${show('music') ? `<div class="block"><h2 class="section">Brani consigliati per te</h2>${skeletonRow()}</div>` : ''}</div>
     <div id="rows">${skeletonRow()}</div>`;
+  renderReco(show);
   const pls = await Data.playlists();
   if ($('#quick')) $('#quick').innerHTML = pls.slice(0, 10).map(p => `<a class="qtile" href="#/pl/${p.source}/${encodeURIComponent(p.id)}">${plThumb(p)}<b>${esc(p.name)}</b><small>${p.liked ? 'La tua raccolta' : esc(p.owner || SRC[p.source].name)}</small><span class="mini-play" data-playlist="${p.source}/${esc(p.id)}">${PLAY_SVG}</span></a>`).join('');
 
@@ -1136,12 +1354,18 @@ async function viewHome() {
   const liked = Google.connected ? Data.tracksOf('youtube', 'liked').catch(() => []) : Promise.resolve([]);
   if (Google.connected && show('music')) sections.push(['Musica che ti piace', 'YouTube Music', liked.then(t => t.filter(x => x.source === 'ytmusic'))]);
   if (Google.connected && prefs.podcast && prefs.showPodcast && show('podcast')) sections.push(['Podcast', 'Solo audio', liked.then(t => t.filter(x => x.kind === 'podcast'))]);
-  if (!anyConn && show('music')) sections.push(['Scoperte per te', 'Demo', Promise.resolve(DEMO.tracks)]);
 
   // Mix: brani che ti piacciono (o demo), copertina del primo come sfondo
   mixTracks = (await liked).filter(x => x.source === 'ytmusic');
   if (!mixTracks.length && Spotify.connected) mixTracks = await Data.get('sp.top', () => Spotify.top()).catch(() => []);
-  if (!mixTracks.length && !anyConn) mixTracks = DEMO.tracks;
+  if (mixTracks.length < 15) {   // il mix si allarga con i brani consigliati (senza bloccare la Home)
+    const base = mixTracks;
+    Reco.get().then(r => {
+      mixTracks = uniqBy([...base, ...r.tracks, ...(r.because?.tracks || []), ...(base.length ? [] : r.trending)], t => t.id);
+      const c = mixTracks.find(t => t.image);
+      if (c && $('#mixBg') && !$('#mixBg').style.backgroundImage) $('#mixBg').style.backgroundImage = `url('${c.image}')`;
+    }).catch(() => { if (!mixTracks.length) mixTracks = DEMO.tracks; });
+  }
   const cover = mixTracks.find(t => t.image);
   if (cover && $('#mixBg')) $('#mixBg').style.backgroundImage = `url('${cover.image}')`;
 
@@ -1160,16 +1384,94 @@ let searchFilter = 'all', searchTimer = null, lastQuery = '';
 const GENRES = [['Pop', '#e11d48'], ['Hip-Hop', '#ea580c'], ['Indie italiano', '#7c3aed'], ['Rock', '#b91c1c'], ['Lo-fi', '#0d9488'], ['Elettronica', '#2563eb'], ['Jazz', '#a16207'], ['Classica', '#4d7c0f'], ['Reggaeton', '#db2777'], ['Rap italiano', '#0891b2']];
 function viewSearch() {
   view().innerHTML = `
-    <div class="search-box"><svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg>
-      <input id="q" placeholder="Cosa vuoi ascoltare?" autocomplete="off" value="${esc(lastQuery)}"></div>
+    <div class="search-wrap">
+      <div class="search-box"><svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg>
+        <input id="q" placeholder="Brani, artisti, album…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" value="${esc(lastQuery)}">
+        <button class="ic sm" id="qClear" title="Cancella" ${lastQuery ? '' : 'hidden'}>${ICON.close}</button></div>
+      <div class="suggest" id="suggest" hidden></div>
+    </div>
     <div class="chips">${[['all', 'Tutti'], ['spotify', 'Spotify'], ['ytmusic', 'YouTube Music'], ['youtube', 'Podcast'], ['amazon', 'Amazon Music']].map(([k, n]) => `<button class="chip ${searchFilter === k ? 'on' : ''}" data-filter="${k}">${n}</button>`).join('')}</div>
     <div id="results"></div>`;
   const q = $('#q');
-  q.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(q.value), 900); });
-  q.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(q.value); q.blur(); } });
+  q.addEventListener('input', () => {
+    $('#qClear').hidden = !q.value;
+    clearTimeout(searchTimer); searchTimer = setTimeout(() => showSuggest(q.value), 180);
+  });
+  q.addEventListener('focus', () => { if (q.value.trim()) showSuggest(q.value); });
+  q.addEventListener('keydown', e => {
+    const items = $$('#suggest .sg-item'), cur = items.findIndex(x => x.classList.contains('sel'));
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length && !$('#suggest').hidden) {
+      e.preventDefault();
+      const n = e.key === 'ArrowDown' ? (cur + 1) % items.length : (cur <= 0 ? items.length - 1 : cur - 1);
+      items.forEach((x, k) => x.classList.toggle('sel', k === n)); items[n].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key === 'Escape') return hideSuggest();
+    if (e.key === 'Enter') {
+      e.preventDefault(); clearTimeout(searchTimer);
+      if (cur >= 0 && !$('#suggest').hidden) return items[cur].click();
+      hideSuggest(); runSearch(q.value); q.blur();
+    }
+  });
+  $('#qClear').onclick = () => { q.value = ''; $('#qClear').hidden = true; hideSuggest(); lastQuery = ''; showGenres(); q.focus(); };
   if (lastQuery) runSearch(lastQuery); else showGenres();
   if (matchMedia('(min-width: 721px)').matches) q.focus();
 }
+
+/* Suggerimenti mentre scrivi: artisti, album e brani dal catalogo + cose tue (telefono, playlist) */
+let sugSeq = 0, sugTracks = [];
+const hideSuggest = () => { const s = $('#suggest'); if (s) { s.hidden = true; s.innerHTML = ''; } };
+const mark = (text, q) => {
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<b>' + esc(text.slice(i, i + q.length)) + '</b>' + esc(text.slice(i + q.length));
+};
+async function showSuggest(raw) {
+  const q = raw.trim(), box = $('#suggest'); if (!box) return;
+  if (!q) return hideSuggest();
+  const seq = ++sugSeq, ql = q.toLowerCase();
+  // le tue cose prima (immediate, anche offline)
+  const [locals, pls] = await Promise.all([LocalDB.tracks().catch(() => []), Data.playlists().catch(() => [])]);
+  const myTracks = locals.filter(t => (t.title + ' ' + t.artist).toLowerCase().includes(ql)).slice(0, 3);
+  const myPls = pls.filter(p => p.name.toLowerCase().includes(ql)).slice(0, 3);
+  const history = (store.get('searches', []) || []).filter(s => s.toLowerCase().startsWith(ql) && s.toLowerCase() !== ql).slice(0, 3);
+  const draw = (cat = { tracks: [], artists: [], albums: [] }, loading = false) => {
+    if (seq !== sugSeq || !$('#suggest')) return;
+    sugTracks = [...myTracks, ...cat.tracks];
+    const row = (attrs, img, title, sub, round = false) => `<button class="sg-item" ${attrs}>${img === null ? `<span class="sg-ico">${ICON.refresh}</span>` : img === 'q' ? `<span class="sg-ico">${'<svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg>'}</span>` : thumb(img, round ? 'round' : '')}<span class="sg-t"><span>${title}</span>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+    let h = row(`data-sg="q" data-q="${esc(q)}"`, 'q', `Cerca “<b>${esc(q)}</b>”`, '');
+    h += history.map(s => row(`data-sg="q" data-q="${esc(s)}"`, null, mark(s, q), 'Cercato di recente')).join('');
+    h += cat.artists.map(a => row(`data-sg="artist" data-id="${a.id}"`, { image: a.image, title: a.name }, mark(a.name, q), 'Artista', true)).join('');
+    h += myTracks.map((t, k) => row(`data-sg="track" data-k="${k}"`, t, mark(t.title, q), `${esc(t.artist)} · Sul telefono`)).join('');
+    h += cat.tracks.map((t, k) => row(`data-sg="track" data-k="${myTracks.length + k}"`, t, mark(t.title, q), `Brano · ${esc(t.artist)}`)).join('');
+    h += cat.albums.map(a => row(`data-sg="album" data-id="${a.id}"`, { image: a.image, title: a.title }, mark(a.title, q), `Album · ${esc(a.artist)}`)).join('');
+    h += myPls.map(p => row(`data-sg="pl" data-href="#/pl/${p.source}/${encodeURIComponent(p.id)}"`, { image: p.image, title: p.name }, mark(p.name, q), `Playlist · ${SRC[p.source].name}`)).join('');
+    if (loading) h += '<div class="sg-loading"><span class="skeleton"></span><span class="skeleton"></span></div>';
+    box.innerHTML = h; box.hidden = false;
+  };
+  draw({ tracks: [], artists: [], albums: [] }, navigator.onLine);
+  if (!navigator.onLine) return;
+  const cat = await Dz.suggest(q).catch(() => ({ tracks: [], artists: [], albums: [] }));
+  draw(cat);
+}
+function rememberSearch(q) {
+  q = q.trim(); if (!q) return;
+  store.set('searches', [q, ...(store.get('searches', []) || []).filter(s => s.toLowerCase() !== q.toLowerCase())].slice(0, 20));
+}
+document.addEventListener('click', e => {
+  const it = e.target.closest('.sg-item');
+  if (!it) { if (!e.target.closest('.search-wrap')) hideSuggest(); return; }
+  e.stopPropagation();
+  const q = $('#q')?.value || '';
+  rememberSearch(it.dataset.sg === 'q' ? it.dataset.q : q);
+  hideSuggest();
+  switch (it.dataset.sg) {
+    case 'q': $('#q').value = it.dataset.q; $('#q').blur(); return runSearch(it.dataset.q);
+    case 'artist': location.hash = `#/artist/${it.dataset.id}`; return;
+    case 'album': location.hash = `#/album/${it.dataset.id}`; return;
+    case 'pl': location.hash = it.dataset.href; return;
+    case 'track': { const k = +it.dataset.k; return Player.playList([sugTracks[k]], 0, 'Ricerca'); }
+  }
+}, true);
 function showGenres() {
   $('#results').innerHTML = `<h2 class="section">Sfoglia tutto</h2><div class="genres">${GENRES.map(([g, c]) => `<div class="genre" style="background:${c}" data-genre="${g}">${g}</div>`).join('')}</div>`;
 }
@@ -1178,15 +1480,17 @@ async function runSearch(q) {
   if (!q) return showGenres();
   const res = $('#results'); if (!res) return;
   res.innerHTML = `<div class="tracks">${'<div class="tr"><span></span><div class="thumb skeleton" style="width:48px;height:48px"></div><div class="skeleton" style="height:16px"></div></div>'.repeat(6)}</div>`;
-  const f = searchFilter, jobs = [];
+  rememberSearch(q);
+  const f = searchFilter, jobs = [], e = encodeURIComponent(q);
   if ((f === 'all' || f === 'spotify') && Spotify.connected) jobs.push(Spotify.search(q).catch(() => []));
   if ((f === 'all' || f === 'ytmusic') && Google.connected) jobs.push(Google.search(q, true).catch(() => []));
   if (f === 'youtube' && Google.connected) jobs.push(Google.search(q, false).catch(() => []));
-  if (!Spotify.connected && !Google.connected && f !== 'amazon' && f !== 'spotify') {
-    const ql = q.toLowerCase();
-    jobs.push(Promise.resolve(DEMO.tracks.filter(t => (t.title + ' ' + t.artist).toLowerCase().includes(ql))));
-  }
-  const lists = await Promise.all(jobs);
+  if (f === 'all') jobs.push(Dz.get(`search?q=${e}&limit=20`).then(d => d.data.map(t => Dz.track(t))).catch(() => []));
+  const catP = f === 'all' ? Promise.all([
+    Dz.get(`search/artist?q=${e}&limit=10`).then(d => d.data.map(a => Dz.artist(a))).catch(() => []),
+    Dz.get(`search/album?q=${e}&limit=12`).then(d => d.data.map(a => Dz.album(a))).catch(() => []),
+  ]) : Promise.resolve([[], []]);
+  const [lists, [artists, albums]] = await Promise.all([Promise.all(jobs), catP]);
   if (q !== lastQuery || !$('#results')) return;
   // Interleave results from each service so the list feels unified
   const merged = []; const max = Math.max(0, ...lists.map(l => l.length));
@@ -1199,8 +1503,9 @@ async function runSearch(q) {
     <div class="banner" data-src="amazon" style="background:linear-gradient(110deg,rgba(37,209,218,.25),transparent)">
       <div><b>Cerca “${esc(q)}” su Amazon Music</b><p>Amazon non offre un'API pubblica di riproduzione: si apre la loro app/sito.</p></div>
       <a class="btn svc" target="_blank" rel="noopener" href="https://music.amazon.it/search/${encodeURIComponent(q)}">Apri Amazon Music</a></div>` : '';
-  const hint = (!Spotify.connected && !Google.connected && f !== 'amazon' && f !== 'spotify') ? '<p class="empty" style="padding:16px">Stai cercando nei brani demo. <a href="#/accounts" style="text-decoration:underline">Collega un account</a> per cercare nei cataloghi veri.</p>' : '';
-  res.innerHTML = `${hint}${merged.length ? `<h2 class="section">Brani<small>${merged.length} risultati</small></h2>${trackRows(merged, 'Ricerca: ' + q)}` : (f === 'amazon' || f === 'spotify' ? '' : '<div class="empty"><h3>Nessun risultato</h3>Prova con un\'altra parola.</div>')}${spotify}${amazon}`;
+  const hint = (!Google.connected && (f === 'ytmusic' || f === 'youtube')) ? '<p class="empty" style="padding:16px"><a href="#/settings/youtube" style="text-decoration:underline">Accedi con Google</a> per cercare su YouTube Music.</p>' : '';
+  const top = (artists.length ? `<h2 class="section">Artisti</h2>${artistCards(artists)}` : '') + (albums.length ? `<h2 class="section">Album</h2>${albumCards(albums)}` : '');
+  res.innerHTML = `${hint}${top}${merged.length ? `<h2 class="section">Brani<small>${merged.length} risultati</small></h2>${trackRows(merged, 'Ricerca: ' + q)}` : (f === 'amazon' || f === 'spotify' ? '' : '<div class="empty"><h3>Nessun risultato</h3>Prova con un\'altra parola.</div>')}${spotify}${amazon}`;
   Player.sync();
 }
 
@@ -1460,9 +1765,11 @@ function render() {
   document.body.dataset.page = route;
   $$('[data-route]').forEach(el => el.classList.toggle('active', el.dataset.route === route || (route === 'pl' && el.dataset.route === 'library')));
   const sub = route === 'settings' && a ? a : null;
-  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche', s: 'Condiviso' }[route] ?? 'Home';
-  const back = $('#backBtn'); back.hidden = !(sub || route === 'pl');
-  back.href = sub ? '#/settings' : '#/library';
+  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche', s: 'Condiviso', artist: 'Artista', album: 'Album' }[route] ?? 'Home';
+  const back = $('#backBtn'), deep = route === 'artist' || route === 'album';
+  back.hidden = !(sub || route === 'pl' || deep);
+  back.href = sub ? '#/settings' : deep ? '#/home' : '#/library';
+  back.onclick = deep && history.length > 1 ? e => { e.preventDefault(); history.back(); } : null;
   $('#main').scrollTop = 0;
   renderSide();
   if (route === 'search') return viewSearch();
@@ -1470,6 +1777,8 @@ function render() {
   if (route === 'settings') return viewSettings(sub);
   if (route === 'stats') return viewStats();
   if (route === 'pl') return viewPlaylist(a, decodeURIComponent(b || ''));
+  if (route === 'artist') return viewArtist(a);
+  if (route === 'album') return viewAlbum(a);
   if (route === 's') return viewShared(a, b, (location.hash.split('/')[4] || ''));
   return viewHome();
 }
@@ -1529,6 +1838,12 @@ document.addEventListener('click', async e => {
   if (t.dataset.genre) { $('#q').value = t.dataset.genre; return runSearch(t.dataset.genre); }
   switch (t.dataset.act) {
     case 'sheet-close': $('#sheet')?.close(); return;
+    case 'reco-refresh': {
+      t.classList.add('spin'); toast('Cerco nuovi consigli…', 1500);
+      await Reco.get(true).catch(() => null); return viewHome();
+    }
+    case 'go-artist': { const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close(); if (tr?.artistId) location.hash = `#/artist/${tr.artistId}`; return; }
+    case 'go-album': { const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close(); if (tr?.albumId) location.hash = `#/album/${tr.albumId}`; return; }
     case 'share-track': { const tr = currentTracks[+t.dataset.i]; $('#sheet')?.close(); return tr && Share.send(Share.track(tr)); }
     case 'share-pl': return Share.send(await Share.playlist(t.dataset.src, t.dataset.pl));
     case 'shared-save': {
