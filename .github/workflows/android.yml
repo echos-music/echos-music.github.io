@@ -27,13 +27,17 @@ jobs:
           gradle-version: '8.7'
 
       - name: Chiave di firma
-        run: echo "${{ secrets.KS_B64 }}" | base64 -d > "$RUNNER_TEMP/echos.jks"
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+        run: printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/echos.jks"
 
       - name: Build APK
         env:
           KS_PATH: ${{ runner.temp }}/echos.jks
-          KS_PASS: ${{ secrets.KS_PASS }}
-        run: gradle -p android assembleRelease --no-daemon
+          KS_PASS_RAW: ${{ secrets.KS_PASS }}
+        run: |
+          export KS_PASS="$(printf '%s' "$KS_PASS_RAW" | tr -d '\r\n')"
+          gradle -p android assembleRelease --no-daemon
 
       - name: Pubblica la release
         env:
