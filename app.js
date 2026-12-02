@@ -1018,5 +1018,11 @@ setInterval(() => Player.engine && Player.sync(), 500);
   if (await Spotify.handleCallback().catch(() => false)) Data.reset();
   if (store.get('g.token') && !(await Google.token())) Google.expired = true;
   render();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+    // Quando esce una versione nuova, ricarica da solo una volta
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  }
 })();
