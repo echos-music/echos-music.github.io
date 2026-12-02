@@ -624,6 +624,7 @@ const Player = {
       $(cur).textContent = fmt(s.pos); $(du).textContent = fmt(dur);
     }
     $('#miniProgress').style.width = f * 100 + '%';
+    Stats.tick(this.current, s.paused);
     const icon = s.paused ? PLAY_SVG : PAUSE_SVG;
     if ($('#btnPlay').dataset.p !== String(s.paused)) {
       $('#btnPlay').dataset.p = String(s.paused);
@@ -666,6 +667,31 @@ async function updateNowPlaying(t) {
   const m = Math.max(...c) || 1, k = 110 / m;
   root.setProperty('--np-tint', c.map(v => Math.round(v * k * .8 + 18)).join(', '));
 }
+
+/* ============================================================ STATISTICHE */
+// Tutto resta sul dispositivo: un "ascolto" conta dopo 30 secondi di riproduzione.
+const Stats = {
+  data: (() => { const d = store.get('stats', null); return d && d.ev ? d : { tracks: {}, ev: [] }; })(),
+  cur: null, last: 0, saved: 0,
+  tick(t, paused) {
+    const now = Date.now();
+    if (!t || paused) { this.last = 0; return; }
+    if (this.cur?.id !== t.id) this.cur = { id: t.id, secs: 0, ev: null };
+    const dt = this.last ? Math.min(2, (now - this.last) / 1000) : 0;
+    this.last = now; this.cur.secs += dt;
+    if (!this.cur.ev && this.cur.secs >= Math.min(30, (t.duration || 60) / 2)) {
+      const { id, source, title, artist, image, duration, ytId, uri, spId, kind } = t;
+      this.data.tracks[id] = { id, source, title, artist, image, duration, ytId, uri, spId, kind };
+      this.cur.ev = { i: id, d: now, s: 0 };
+      this.data.ev.push(this.cur.ev);
+      if (this.data.ev.length > 4000) this.data.ev.splice(0, this.data.ev.length - 4000);
+    }
+    if (this.cur.ev) { this.cur.ev.s = Math.round(this.cur.secs); if (now - this.saved > 10000) this.save(); }
+  },
+  save() { this.saved = Date.now(); try { store.set('stats', this.data); } catch { this.data.ev.splice(0, 500); } },
+  reset() { this.data = { tracks: {}, ev: [] }; this.cur = null; store.del('stats'); },
+};
+window.addEventListener('pagehide', () => Stats.save());
 
 /* ============================================================ DATA CACHE */
 const Data = {
@@ -873,6 +899,64 @@ function viewSpotifyLink(p) {
     <iframe class="sp-page-embed" style="height:${tall ? 560 : 152}px" src="https://open.spotify.com/embed/${l.kind}/${l.sid}?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>`;
 }
 
+/* ============================================================ VISTA STATISTICHE */
+let statPeriod = '7';
+const DAY = 86400000;
+const fmtTime = s => { s = Math.round(s / 60); return s < 60 ? `${s} min` : `${Math.floor(s / 60)} h ${s % 60} min`; };
+function viewStats() {
+  const now = Date.now(), all = Stats.data.ev;
+  const from = statPeriod === 'all' ? 0 : now - (+statPeriod) * DAY;
+  const ev = all.filter(e => e.d >= from);
+  const periods = [['7', '7 giorni'], ['30', '30 giorni'], ['all', 'Sempre']];
+  const chips = `<div class="chips">${periods.map(([k, n]) => `<button class="chip ${statPeriod === k ? 'on' : ''}" data-period="${k}">${n}</button>`).join('')}</div>`;
+  if (!ev.length) {
+    view().innerHTML = `${chips}<div class="hello"><h2>Le tue statistiche</h2><small>${statPeriod === 'all' ? 'da quando usi Echos' : `ultimi ${statPeriod} giorni`}</small></div>
+      <div class="block" style="padding:28px 24px;margin-top:18px"><div class="empty" style="padding:10px">${ICON.eq.replace('<svg', '<svg style="width:56px;height:56px;color:var(--primary)"')}<h3 style="margin-top:12px">Ancora niente da mostrare</h3>Ascolta qualche brano: un ascolto conta dopo 30 secondi. Qui vedrai i brani e gli artisti che ascolti di più e quanto tempo passi con la musica.</div></div>`;
+    return;
+  }
+  const secs = ev.reduce((s, e) => s + (e.s || 0), 0);
+  const byTrack = new Map(), byArtist = new Map();
+  for (const e of ev) {
+    const t = Stats.data.tracks[e.i]; if (!t) continue;
+    const a = byTrack.get(e.i) || { t, n: 0, s: 0 }; a.n++; a.s += e.s || 0; byTrack.set(e.i, a);
+    const name = (t.artist || '—').split(',')[0].trim();
+    const b = byArtist.get(name) || { name, n: 0, s: 0, image: null }; b.n++; b.s += e.s || 0; b.image ||= t.image; byArtist.set(name, b);
+  }
+  const topTracks = [...byTrack.values()].sort((a, b) => b.n - a.n || b.s - a.s).slice(0, 10);
+  const topArtists = [...byArtist.values()].sort((a, b) => b.s - a.s).slice(0, 10);
+
+  // Grafico: minuti al giorno (7 o 30 giorni) oppure a settimana (Sempre = ultime 12 settimane)
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const weekly = statPeriod === 'all', n = weekly ? 12 : +statPeriod, step = weekly ? 7 * DAY : DAY;
+  const buckets = Array.from({ length: n }, (_, k) => {
+    const end = start.getTime() + DAY - (n - 1 - k) * step, begin = end - step;
+    const m = all.filter(e => e.d >= begin && e.d < end).reduce((s, e) => s + (e.s || 0), 0) / 60;
+    const lab = new Date(begin).toLocaleDateString('it-IT', weekly ? { day: 'numeric', month: 'short' } : n <= 7 ? { weekday: 'short' } : { day: 'numeric' });
+    return { m, lab };
+  });
+  const max = Math.max(1, ...buckets.map(b => b.m));
+  const showLab = (k) => n <= 12 || k % 5 === 0 || k === n - 1;
+
+  view().innerHTML = `${chips}
+    <div class="hello"><h2>${fmtTime(secs)}</h2><small>di musica ${statPeriod === 'all' ? 'da quando usi Echos' : `negli ultimi ${statPeriod} giorni`}</small></div>
+    <div class="stat-tiles">
+      <div class="stat-tile"><b>${ev.length}</b><span>ascolti</span></div>
+      <div class="stat-tile s2"><b>${byTrack.size}</b><span>brani diversi</span></div>
+      <div class="stat-tile s3"><b>${byArtist.size}</b><span>artisti</span></div>
+    </div>
+    <div class="block"><h2 class="section">Tempo di ascolto<small>${weekly ? 'per settimana' : 'al giorno'}</small></h2>
+      <div class="bars">${buckets.map((b, k) => `<div class="bar" title="${Math.round(b.m)} min"><i style="height:${Math.max(3, b.m / max * 100)}%" class="${k === n - 1 ? 'now' : ''}"></i><span>${showLab(k) ? esc(b.lab) : ''}</span></div>`).join('')}</div>
+    </div>
+    <div class="block"><h2 class="section">Artisti più ascoltati</h2>
+      <div class="row artists">${topArtists.map((a, k) => `<div class="artist">${a.image ? `<div class="thumb" style="background-image:url('${esc(a.image)}')"></div>` : `<div class="thumb gen" style="background:${genGradient(a.name)}">${esc(a.name[0] || '♪')}</div>`}<span class="rank">${k + 1}</span><b>${esc(a.name)}</b><small>${fmtTime(a.s)}</small></div>`).join('')}</div>
+    </div>
+    <div class="block" style="padding-left:10px;padding-right:10px"><h2 class="section" style="padding:0 12px">Brani più ascoltati</h2>
+      <div class="tracks">${topTracks.map((x, k) => `<div class="tr" data-i="${k}" data-id="${esc(x.t.id)}"><span class="n big" data-n="${k + 1}">${k + 1}</span>${thumb(x.t)}<div class="t"><b>${esc(x.t.title)}</b><small>${esc(x.t.artist)}</small></div><span class="src-badge" data-src="${x.t.source}">${SRC[x.t.source]?.name || ''}</span><span class="d">${x.n}×</span></div>`).join('')}</div>
+    </div>`;
+  currentTracks = topTracks.map(x => x.t); currentTracks.from = 'I tuoi più ascoltati';
+  Player.sync();
+}
+
 /* ============================================================ IMPOSTAZIONI */
 const setItem = ({ href, act, icon, tone = 'mauve', title, sub = '', right }) => {
   const inner = `<span class="set-ico ${tone}">${icon}</span><span class="set-txt"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right ?? `<span class="chev">${ICON.chev}</span>`}`;
@@ -983,6 +1067,7 @@ async function viewSettings(sub) {
       <div class="set-title" style="margin-top:6px">Su questo dispositivo</div>
       <div class="group">
         ${setItem({ act: 'clear-cache', icon: ICON.refresh, tone: 'olive', title: 'Svuota cache', sub: 'Ricarica playlist e brani da capo', right: '' })}
+        ${setItem({ act: 'stats-reset', icon: ICON.eq, tone: 'mauve', title: 'Azzera statistiche', sub: `${Stats.data.ev.length} ascolti registrati`, right: '' })}
         ${setItem({ act: 'wipe', icon: ICON.close, tone: 'wine', title: 'Cancella tutti i dati', sub: `Esci da tutto e azzera le impostazioni · ${(used / 1024).toFixed(1)} KB`, right: '' })}
       </div>
       <p class="set-note">Echos non ha un server: accessi, link e impostazioni restano solo in questo browser.</p>`;
@@ -1007,7 +1092,7 @@ function render() {
   document.body.dataset.route = route;
   $$('[data-route]').forEach(el => el.classList.toggle('active', el.dataset.route === route || (route === 'pl' && el.dataset.route === 'library')));
   const sub = route === 'settings' && a ? a : null;
-  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist' }[route] ?? 'Home';
+  $('#greeting').textContent = sub ? SETTINGS_TITLES[sub] || 'Impostazioni' : { home: 'Home', search: 'Cerca', library: 'Playlist', settings: 'Impostazioni', pl: 'Playlist', stats: 'Statistiche' }[route] ?? 'Home';
   const back = $('#backBtn'); back.hidden = !(sub || route === 'pl');
   back.href = sub ? '#/settings' : '#/library';
   $('#main').scrollTop = 0;
@@ -1015,6 +1100,7 @@ function render() {
   if (route === 'search') return viewSearch();
   if (route === 'library') return viewLibrary();
   if (route === 'settings') return viewSettings(sub);
+  if (route === 'stats') return viewStats();
   if (route === 'pl') return viewPlaylist(a, decodeURIComponent(b || ''));
   return viewHome();
 }
@@ -1051,8 +1137,9 @@ function bindRange(sel, onChange) {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme]');
+  const t = e.target.closest('[data-act],[data-playlist],.tr,.card[data-row],[data-filter],[data-lib],[data-genre],[data-home],[data-theme],[data-period]');
   if (!t) return;
+  if (t.dataset.period) { statPeriod = t.dataset.period; return viewStats(); }
   if (t.dataset.home) { homeFilter = t.dataset.home; return viewHome(); }
   if (t.dataset.theme) { setPref('theme', t.dataset.theme); return viewSettings('aspetto'); }
   if (t.dataset.playlist) {
@@ -1084,6 +1171,9 @@ document.addEventListener('click', async e => {
     case 'g-out': Google.logout(); toast('Google scollegato'); location.hash = '#/settings'; return render();
     case 'mix': if (mixTracks.length) { Player.shuffle = true; store.set('shuffle', true); syncToggles(); Player.playList(mixTracks, Math.floor(Math.random() * mixTracks.length), 'Mix infinito'); } return;
     case 'clear-cache': Data.reset(); toast('Cache svuotata ✓'); return;
+    case 'stats-reset':
+      if (!confirm('Azzerare tutte le statistiche di ascolto? Non si possono recuperare.')) return;
+      Stats.reset(); toast('Statistiche azzerate'); return;
     case 'wipe':
       if (!confirm('Cancellare tutti i dati di Echos su questo dispositivo? Dovrai rifare l\'accesso.')) return;
       Google.logout(); Object.keys(localStorage).filter(k => k.startsWith('onda.')).forEach(k => localStorage.removeItem(k));
