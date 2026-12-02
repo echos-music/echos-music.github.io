@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06050d">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Echos">
+  <title>Echos Music</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Aurora liquida: blob animati che prendono i colori della copertina -->
+  <div class="aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <div class="app">
+    <!-- Sidebar (laptop) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" src="logo-wide.png" alt="Echos Music" width="236" height="105">
+        <img class="brand-icon" src="icon-192.png" alt="Echos Music" width="44" height="44">
+      </div>
+      <nav class="nav">
+        <a href="#/home" data-route="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+        <a href="#/search" data-route="search"><svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg>Cerca</a>
+        <a href="#/library" data-route="library"><svg viewBox="0 0 24 24"><path d="M4 3h2v18H4zm5 0h2v18H9zm5.3.6 1.9-.6 5.2 17.2-1.9.6z"/></svg>Libreria</a>
+        <a href="#/accounts" data-route="accounts"><svg viewBox="0 0 24 24"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 0 1 4.2 4.2l-2 2-1.4-1.4 2-2a1 1 0 0 0-1.4-1.4l-3.5 3.5a1 1 0 0 1-1.4 0zm2.8-2.8a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 0 1-4.2-4.2l2-2 1.4 1.4-2 2a1 1 0 0 0 1.4 1.4l3.5-3.5a1 1 0 0 1 1.4 0z"/></svg>Account</a>
+      </nav>
+      <div class="side-section">
+        <div class="side-title">Servizi collegati</div>
+        <div id="sideServices" class="side-services"></div>
+      </div>
+      <div class="side-section grow">
+        <div class="side-title">Le tue playlist</div>
+        <div id="sidePlaylists" class="side-playlists"></div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main" id="main">
+      <header class="topbar">
+        <div class="greeting" id="greeting"></div>
+        <button class="avatar" id="avatarBtn" title="Account"></button>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <!-- Player bar -->
+  <footer class="player" id="player">
+    <div class="pl-progress-mini"><div id="miniProgress"></div></div>
+    <div class="pl-left" id="plOpen">
+      <div class="pl-cover" id="plCover"></div>
+      <div class="pl-meta">
+        <div class="pl-title" id="plTitle">Niente in riproduzione</div>
+        <div class="pl-artist" id="plArtist">Scegli un brano</div>
+      </div>
+      <span class="src-badge" id="plSrc"></span>
+    </div>
+    <div class="pl-center">
+      <div class="pl-controls">
+        <button class="ic sm" id="btnShuffle" title="Casuale"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button>
+        <button class="ic" id="btnPrev" title="Precedente"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3 7 10-7v14z"/></svg></button>
+        <button class="play-btn" id="btnPlay" title="Riproduci"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="ic" id="btnNext" title="Successivo"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
+        <button class="ic sm" id="btnRepeat" title="Ripeti"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
+      </div>
+      <div class="pl-seek">
+        <span id="tCur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0">
+        <span id="tDur">0:00</span>
+      </div>
+    </div>
+    <div class="pl-right">
+      <button class="ic sm" id="btnQueue" title="Coda"><svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm14-1v-5l5 3.5z"/></svg></button>
+      <svg class="vol-ic" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+      <input type="range" id="volume" min="0" max="100" value="80">
+    </div>
+  </footer>
+
+  <!-- Mobile bottom nav -->
+  <nav class="bottom-nav">
+    <a href="#/home" data-route="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+    <a href="#/search" data-route="search"><svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.3-1.4 1.4-4.3-4.2A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></svg><span>Cerca</span></a>
+    <a href="#/library" data-route="library"><svg viewBox="0 0 24 24"><path d="M4 3h2v18H4zm5 0h2v18H9zm5.3.6 1.9-.6 5.2 17.2-1.9.6z"/></svg><span>Libreria</span></a>
+    <a href="#/accounts" data-route="accounts"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg><span>Account</span></a>
+  </nav>
+
+  <!-- Full-screen now playing (mobile + laptop) -->
+  <section class="np" id="np" aria-hidden="true">
+    <div class="np-bg" id="npBg"></div>
+    <div class="aurora np-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+    <div class="np-inner">
+      <div class="np-top">
+        <button class="ic" id="npClose" title="Chiudi"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6-1.4-1.4L12 12.2 7.4 7.6z"/></svg></button>
+        <div class="np-from"><small>In riproduzione da</small><b id="npFrom">—</b></div>
+        <button class="ic" id="npQueue" title="Coda"><svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm14-1v-5l5 3.5z"/></svg></button>
+      </div>
+      <div class="np-art-wrap">
+        <div class="np-halo" aria-hidden="true"></div>
+        <div class="np-art" id="npArt"></div>
+        <div class="np-video-slot" id="npVideoSlot"></div>
+      </div>
+      <div class="np-info">
+        <div>
+          <div class="np-title" id="npTitle">—</div>
+          <div class="np-artist" id="npArtist">—</div>
+        </div>
+        <span class="src-badge big" id="npSrc"></span>
+      </div>
+      <div class="pl-seek np-seek">
+        <span id="npCur">0:00</span>
+        <input type="range" id="npSeek" min="0" max="1000" value="0">
+        <span id="npDur">0:00</span>
+      </div>
+      <div class="np-controls">
+        <button class="ic" id="npShuffle"><svg viewBox="0 0 24 24"><path d="M17 3h4v4h-2V6.4l-4.3 4.3-1.4-1.4L17.6 5H17zM3 6h3.6l11 11H19v-1h2v4h-4v-2h.6L6.6 8H3zm0 10h3.6l2.7-2.7 1.4 1.4L7.4 18H3z"/></svg></button>
+        <button class="ic lg" id="npPrev"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3 7 10-7v14z"/></svg></button>
+        <button class="play-btn xl" id="npPlay"><svg viewBox="0 0 24 24" id="npPlayIcon"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="ic lg" id="npNext"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5l10 7-10 7z"/></svg></button>
+        <button class="ic" id="npRepeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Queue drawer -->
+  <aside class="drawer" id="queueDrawer" aria-hidden="true">
+    <div class="drawer-head"><h3>Coda</h3><button class="ic" id="queueClose"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button></div>
+    <div id="queueList" class="drawer-body"></div>
+  </aside>
+
+  <!-- YouTube player host: always mounted, moved visually via CSS -->
+  <div class="yt-host" id="ytHost">
+    <div class="yt-bar" hidden><span>YouTube</span><button class="ic sm" id="ytMin" title="Riduci"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button></div>
+    <div id="ytPlayer"></div>
+  </div>
+  <!-- Spotify embed fallback (non-Premium) -->
+  <div class="sp-embed" id="spEmbed"></div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
