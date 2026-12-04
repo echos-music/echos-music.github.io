@@ -597,7 +597,14 @@ const YTEngine = {
           playerVars: { playsinline: 1, rel: 0, modestbranding: 1, autoplay: 1, origin: location.origin, enablejsapi: 1 },
           events: {
             onReady: () => { this.player.setVolume(this.vol); res(); },
-            onStateChange: e => { if (e.data === YT.PlayerState.PLAYING) YTEngine.errors = 0; if (e.data === YT.PlayerState.ENDED) Player.onEnded(); Player.sync(); },
+            onStateChange: e => {
+              if (e.data === YT.PlayerState.PLAYING) { YTEngine.errors = 0; YTEngine.bgPaused = false; }
+              // Schermo spento: Chrome/YouTube mettono in pausa il video. Lo segniamo per ripartire
+              // da soli quando il telefono si riaccende (a meno che la pausa l'abbia chiesta l'utente).
+              if (e.data === YT.PlayerState.PAUSED && document.hidden && Date.now() - YTEngine.userPauseAt > 1500) YTEngine.bgPaused = true;
+              if (e.data === YT.PlayerState.ENDED) Player.onEnded();
+              Player.sync();
+            },
             onError: async e => {
               console.warn('YouTube player error', e.data, Player.current?.ytId);
               // 101/150 = the label blocked playback outside YouTube: look for an embeddable version of the same song.
@@ -620,9 +627,10 @@ const YTEngine = {
     return this.ready;
   },
   async load(t) { $('#ytHost').classList.add('show'); await this.init(); this.player.loadVideoById(t.ytId); placeYt(); },
-  play() { this.player?.playVideo(); },
-  pause() { this.player?.pauseVideo(); },
-  stop() { try { this.player?.stopVideo(); } catch { } $('#ytHost').classList.remove('show'); },
+  userPauseAt: 0, bgPaused: false,
+  play() { this.bgPaused = false; this.player?.playVideo(); },
+  pause() { this.userPauseAt = Date.now(); this.bgPaused = false; this.player?.pauseVideo(); },
+  stop() { this.bgPaused = false; try { this.player?.stopVideo(); } catch { } $('#ytHost').classList.remove('show'); },
   seek(s) { this.player?.seekTo(s, true); },
   setVolume(v) { this.vol = v * 100; this.player?.setVolume?.(this.vol); },
   state() {
@@ -1320,6 +1328,17 @@ const Stats = {
   reset() { this.data = { tracks: {}, ev: [], yv: 1 }; this.cur = null; store.del('stats'); },
 };
 Stats.backfill();
+
+// Quando il telefono si riaccende, YouTube riparte da dove si era fermato
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !YTEngine.bgPaused || Player.engine !== YTEngine) return;
+  YTEngine.bgPaused = false;
+  setTimeout(() => YTEngine.play(), 300);
+  if (!store.get('bgTip')) {
+    store.set('bgTip', true);
+    toast('Con lo schermo spento YouTube si mette in pausa. I brani salvati sul telefono continuano a suonare.', 6000);
+  }
+});
 window.addEventListener('pagehide', () => Stats.save());
 
 /* ============================================================ DATA CACHE */
