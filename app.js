@@ -279,9 +279,20 @@ const Google = {
       client_id: this.clientId,
       scope: 'openid email profile https://www.googleapis.com/auth/youtube.readonly',
       callback: r => {
-        if (r.error) { if (!this._silent) toast('Accesso Google annullato'); this._pending?.reject(r); return; }
+        if (r.error) {
+          if (!this._silent) {
+            if (r.error === 'access_denied') sheet(`<h3 style="margin:4px 12px 10px;font-family:var(--head)">Google non ha dato il permesso</h3><p style="padding:0 12px;color:var(--muted)">Se hai premuto "Annulla" o non hai spuntato YouTube, riprova e accetta tutti i permessi. Se Google dice che l'app non è verificata, tocca <b>Avanzate</b> e poi <b>Vai a Echos Music</b>: Echos legge soltanto le tue playlist e non può modificare nulla.</p><p style="padding:0 12px 12px"><a href="privacy.html" target="_blank" style="text-decoration:underline">Informativa sulla privacy</a></p>`);
+            else toast('Accesso Google annullato');
+          }
+          this._pending?.reject(r); return;
+        }
         store.set('g.token', { access: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 });
         this._pending?.resolve(r.access_token);
+      },
+      // finestra chiusa o bloccata: senza questo il login restava "appeso"
+      error_callback: e => {
+        if (!this._silent) toast(e?.type === 'popup_failed_to_open' ? 'Il browser ha bloccato la finestra di Google: consenti i popup e riprova' : 'Accesso Google annullato', 3500);
+        this._pending?.reject(e);
       },
     });
   },
@@ -2105,7 +2116,7 @@ async function viewSettings(sub) {
         ${setItem({ act: 'g-out', icon: ICON.logout, tone: 'wine', title: 'Esci', sub: 'Scollega YouTube da Echos', right: '' })}
       </div>
       <p class="set-note">Echos mostra solo musica (e podcast, se attivi): i video normali di YouTube vengono nascosti e tutto si ascolta solo in audio.</p>` : `
-      <div class="card-box"><b style="font-family:var(--head);font-size:20px">Collega YouTube Music</b><p style="color:var(--muted)">Accedi con Google per vedere le tue playlist e i brani che ti piacciono.</p><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button></div>`;
+      <div class="card-box"><b style="font-family:var(--head);font-size:20px">Collega YouTube Music</b><p style="color:var(--muted)">Accedi con Google per vedere le tue playlist e i brani che ti piacciono.</p><button class="g-btn" data-act="g-in">${G_LOGO}<span>Accedi con Google</span></button><p style="color:var(--muted);font-size:13px;margin:12px 0 0">Se Google avvisa che l'app non è verificata, tocca <b>Avanzate</b> → <b>Vai a Echos Music</b>. Echos ha solo accesso in lettura.</p></div>`;
     return;
   }
 
@@ -2516,7 +2527,7 @@ window.addEventListener('online', () => { toast('Di nuovo online ✓', 1500); Da
 window.addEventListener('resize', placeYt);
 setInterval(() => { if (Player.engine) Player.sync(); Sleep.tick(); }, 500);
 
-if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data, Share, Stats, Wrapped, Player };   // solo per i test in locale
+if (location.hostname === '127.0.0.1') window.__echos = { Local, LocalDB, MyLists, readTags, Data, Share, Stats, Wrapped, Player, Google };   // solo per i test in locale
 
 /* ============================================================ BOOT */
 (async () => {
